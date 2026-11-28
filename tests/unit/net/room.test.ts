@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { HOST_ONLY_SECTIONS, MemoryBackend, SERVER_TIMESTAMP, createRoom, openRoom, type Room, type RoomView } from '@/net';
-import { RecordingBackend, TabPool, idGen, waitFor } from '../../helpers/net';
+import {
+  HOST_ONLY_SECTIONS,
+  MemoryBackend,
+  SERVER_TIMESTAMP,
+  createRoom,
+  openRoom,
+  type RoomBackend,
+  type Room,
+  type RoomView,
+} from '@/net';
+import { RecordingBackend, TabPool, idGen, settle, waitFor } from '../../helpers/net';
 import { seededRng } from '../game/helpers';
 
 const NOW = 1_700_000_000_000;
@@ -22,8 +31,8 @@ afterEach(async () => {
   await db.close();
 });
 
-function client(id: string): { rec: RecordingBackend; room: (code: string) => Room } {
-  const rec = new RecordingBackend(db);
+function client(id: string, inner: RoomBackend = db): { rec: RecordingBackend; room: (code: string) => Room } {
+  const rec = new RecordingBackend(inner);
   return {
     rec,
     room: (code) => {
@@ -44,16 +53,23 @@ async function ok(room: Room, action: Parameters<Room['dispatch']>[0]) {
   return r.state;
 }
 
-/** Host + 5 ready players in a lobby with the Thief (so spares exist), or other special roles. */
-async function readyLobby(specialRoles: Array<'thief' | 'witch'> = ['thief']) {
-  const host = client('host');
+/**
+ * Host + 5 ready players in a lobby with the Thief (so spares exist), or other special roles.
+ * `hostBackend` / `playersBackend` put the host and the players on other tabs (default: the shared `db`).
+ */
+async function readyLobby(
+  specialRoles: Array<'thief' | 'witch'> = ['thief'],
+  hostBackend: RoomBackend = db,
+  playersBackend: RoomBackend = db,
+) {
+  const host = client('host', hostBackend);
   const code = await createRoom(host.rec, 'host', { now: () => NOW, newCode: () => 'K7QX' });
   const hostRoom = host.room(code);
   await hostRoom.whenLoaded();
   await ok(hostRoom, { type: 'configureDeck', playerCount: 5, specialRoles, sheriffOn: true });
   const players = new Map<string, { rec: RecordingBackend; room: Room }>();
   for (const id of PLAYERS) {
-    const c = client(id);
+    const c = client(id, playersBackend);
     const room = c.room(code);
     await room.whenLoaded();
     await ok(room, { type: 'join', name: `Name-${id}` });
@@ -332,6 +348,187 @@ describe('room service: activity stamps for the garbage collector', () => {
       await phone.close();
       await waitFor(async () => (await hostTab.read('rooms/K7QX/players/p9/connected')) === false, 2000, 'disconnect');
       expect(await hostTab.read('rooms/K7QX/players/p9/lastSeen')).toBe(SERVER_NOW + 60_000);
+    } finally {
+      await pool.closeAll();
+    }
+  });
+});
+
+describe('room service: host presence flag (meta/hostOnline)', () => {
+  const HOST_ONLINE = 'rooms/K7QX/meta/hostOnline';
+  const hostOnlineWrites = (rec: RecordingBackend, value: boolean) => rec.updates.filter((u) => u[HOST_ONLINE] === value);
+
+  /** A recording backend whose hostOnline writes fail while `failHostOnline` is set (like a denied write). */
+  class FailingHostOnline extends RecordingBackend {
+    failHostOnline = false;
+    override update(writes: Readonly<Record<string, unknown>>): Promise<void> {
+      if (this.failHostOnline && HOST_ONLINE in writes) {
+        this.updates.push({ ...writes });
+        return Promise.reject(new Error('denied'));
+      }
+      return super.update(writes);
+    }
+  }
+
+  it('queues hostOnline=false on disconnect for the host and writes true once, stamped', async () => {
+    const { host, players } = await readyLobby();
+    await waitFor(() => hostOnlineWrites(host.rec, true).length > 0, 2000, 'hostOnline written');
+    expect(host.rec.disconnects).toContainEqual({ path: HOST_ONLINE, value: false });
+    expect(hostOnlineWrites(host.rec, true)).toEqual([{ [HOST_ONLINE]: true, 'rooms/K7QX/meta/lastActive': SERVER_TIMESTAMP }]);
+    expect(await db.read(HOST_ONLINE)).toBe(true);
+    for (const { room } of players.values()) await until(room, (v) => v.hostOnline === true, 'player sees host online');
+  });
+
+  it('never lets a player write or queue hostOnline', async () => {
+    const { players, hostRoom } = await readyLobby();
+    await ok(hostRoom, { type: 'deal' });
+    for (const [id, { rec, room }] of players) {
+      await until(room, (v) => v.state?.meta.status === 'dealt' && v.hostOnline === true, `${id} dealt`);
+      await presenceStamped(rec, id);
+      for (const writes of rec.updates) expect(Object.keys(writes).some((p) => p.endsWith('/hostOnline'))).toBe(false);
+      expect(rec.disconnects.map((d) => d.path)).toEqual([`rooms/K7QX/players/${id}/connected`, `rooms/K7QX/players/${id}/lastSeen`]);
+    }
+  });
+
+  it('reads hostOnline as null (unknown) when the room has no flag or is missing', async () => {
+    const plain = client('p1', db).room('ZZZZ');
+    expect((await plain.whenLoaded()).hostOnline).toBeNull();
+    await db.update({ 'rooms/ABCD/meta': { hostId: 'someone', hostMode: 'moderating', status: 'lobby', sheriffOn: true, createdAt: 1 } });
+    const old = client('p2', db).room('ABCD');
+    const view = await until(old, (v) => v.exists, 'old room');
+    expect(view.hostOnline).toBeNull();
+    await db.update({ 'rooms/ABCD/meta/hostOnline': 'yes' });
+    await settle();
+    expect(old.getView().hostOnline).toBeNull();
+  });
+
+  it('sets hostOnline false when the host tab goes away and true again when the host is back, players untouched', async () => {
+    const pool = new TabPool();
+    try {
+      const table = pool.open('table'); // stays open: the players' tab, and the leader
+      await table.whenReady();
+      const hostTab = pool.open('h');
+      await hostTab.whenReady();
+      const code = await createRoom(hostTab, 'host', { now: () => NOW, newCode: () => 'K7QX' });
+      const hostRoom = openRoom(hostTab, code, 'host', { now: () => NOW });
+      await until(hostRoom, (v) => v.isHost && v.loaded, 'host loaded');
+      const player = openRoom(table, code, 'p1', { now: () => NOW });
+      rooms.push(player);
+      await until(player, (v) => v.exists, 'room replicated');
+      expect(await player.dispatch({ type: 'join', name: 'One' })).toMatchObject({ ok: true });
+      await until(player, (v) => v.hostOnline === true && v.state?.players.p1 !== undefined, 'host online');
+      const before = player.getView().state;
+
+      hostRoom.close();
+      await hostTab.close(); // the host refreshes or closes the browser
+      const away = await until(player, (v) => v.hostOnline === false, 'host away');
+      expect(away.state).toEqual(before);
+
+      const back = pool.open('h2'); // the same guest, in a new tab
+      await back.whenReady();
+      const hostAgain = openRoom(back, code, 'host', { now: () => NOW });
+      try {
+        await until(player, (v) => v.hostOnline === true, 'host back');
+        expect(await table.read(HOST_ONLINE)).toBe(true);
+        expect(player.getView().state).toEqual(before);
+      } finally {
+        hostAgain.close();
+      }
+    } finally {
+      await pool.closeAll();
+    }
+  });
+
+  it('sets the flag back after reading false, once per value: a failing write never loops', async () => {
+    const rec = new FailingHostOnline(db);
+    const code = await createRoom(rec, 'host', { now: () => NOW, newCode: () => 'K7QX' });
+    const hostRoom = openRoom(rec, code, 'host', { now: () => NOW });
+    rooms.push(hostRoom);
+    await waitFor(async () => (await db.read(HOST_ONLINE)) === true, 2000, 'first write');
+    expect(hostOnlineWrites(rec, true)).toHaveLength(1);
+
+    await db.update({ [HOST_ONLINE]: false }); // e.g. the old tab's disconnect landing after a refresh
+    await waitFor(async () => (await db.read(HOST_ONLINE)) === true, 2000, 'restored');
+    await settle(50);
+    expect(hostOnlineWrites(rec, true)).toHaveLength(2);
+
+    rec.failHostOnline = true;
+    await db.update({ [HOST_ONLINE]: false });
+    await waitFor(() => hostOnlineWrites(rec, true).length === 3, 2000, 'one retry');
+    // Other changes keep arriving (players joining, toggling Ready): no new attempt for the same meta.
+    for (const id of ['p1', 'p2']) {
+      const p = client(id).room(code);
+      await p.whenLoaded();
+      await ok(p, { type: 'join', name: `Name-${id}` });
+      await ok(p, { type: 'setReady', ready: true });
+    }
+    await settle(50);
+    expect(hostOnlineWrites(rec, true)).toHaveLength(3);
+    expect(await db.read(HOST_ONLINE)).toBe(false);
+  });
+
+  it('hands the flag over: the old host writes false with the new hostId and cancels; the new host takes it', async () => {
+    const { hostRoom, host, players } = await readyLobby();
+    await waitFor(() => hostOnlineWrites(host.rec, true).length > 0, 2000, 'hostOnline written');
+    await ok(hostRoom, { type: 'deal' });
+    await ok(hostRoom, { type: 'endGame' });
+    const before = host.rec.updates.length;
+    await ok(hostRoom, { type: 'chooseNextHost', newHostId: 'p1' });
+    expect(host.rec.updates[before]).toMatchObject({ 'rooms/K7QX/meta/hostId': 'p1', [HOST_ONLINE]: false });
+
+    const newHost = players.get('p1')!;
+    await until(newHost.room, (v) => v.isHost && v.loaded, 'p1 is host');
+    await waitFor(() => host.rec.cancelled.includes(HOST_ONLINE), 2000, 'old host cancels');
+    await waitFor(() => hostOnlineWrites(newHost.rec, true).length === 1, 2000, 'new host writes true');
+    expect(newHost.rec.disconnects).toContainEqual({ path: HOST_ONLINE, value: false });
+    await until(players.get('p2')!.room, (v) => v.hostOnline === true, 'players see the new host online');
+    // The old host never sets it again, and never re-queues it.
+    await settle(50);
+    expect(hostOnlineWrites(host.rec, true)).toHaveLength(1);
+    expect(host.rec.disconnects.filter((d) => d.path === HOST_ONLINE)).toHaveLength(1);
+  });
+
+  it("does not let the old host's tab closing after a handover mark the new host away", async () => {
+    const pool = new TabPool();
+    try {
+      const table = pool.open('table');
+      await table.whenReady();
+      const hostTab = pool.open('h');
+      await hostTab.whenReady();
+      const { hostRoom, players } = await readyLobby(['thief'], hostTab, table);
+      await ok(hostRoom, { type: 'deal' });
+      await ok(hostRoom, { type: 'endGame' });
+      await ok(hostRoom, { type: 'chooseNextHost', newHostId: 'p1' });
+      await until(players.get('p1')!.room, (v) => v.isHost && v.hostOnline === true, 'new host online');
+      await waitFor(() => !hostRoom.getView().isHost, 2000, 'old host is a player');
+      await settle(50); // the cancel commits
+      hostRoom.close();
+      await hostTab.close();
+      await settle(80);
+      expect(await table.read(HOST_ONLINE)).toBe(true);
+    } finally {
+      for (const r of rooms.splice(0)) r.close();
+      await pool.closeAll();
+    }
+  });
+
+  it('cancels the queued flag before ending the session, so nothing is left of the room', async () => {
+    const pool = new TabPool();
+    try {
+      const table = pool.open('table');
+      await table.whenReady();
+      const hostTab = pool.open('h');
+      await hostTab.whenReady();
+      const rec = new RecordingBackend(hostTab);
+      const code = await createRoom(rec, 'host', { now: () => NOW, newCode: () => 'K7QX' });
+      const hostRoom = openRoom(rec, code, 'host', { now: () => NOW });
+      await waitFor(() => hostOnlineWrites(rec, true).length === 1, 2000, 'hostOnline written');
+      expect((await hostRoom.deleteRoom()).ok).toBe(true);
+      expect(rec.cancelled).toContain(HOST_ONLINE);
+      hostRoom.close();
+      await hostTab.close();
+      await settle(80);
+      expect(await table.read('rooms/K7QX')).toBeNull();
     } finally {
       await pool.closeAll();
     }

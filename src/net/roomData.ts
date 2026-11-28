@@ -41,6 +41,7 @@ import {
 } from '@/game';
 import {
   META_FIELDS,
+  META_HOST_ONLINE_FIELD,
   PLAYER_FIELDS,
   metaFieldPath,
   nightKilledPath,
@@ -88,7 +89,8 @@ function listItems(value: unknown): unknown[] {
 
 /**
  * `meta`, or null when missing or unusable (no valid hostId or status). Other
- * stored fields (such as the `lastActive` stamp) are ignored, never rejected.
+ * stored fields (such as the `lastActive` stamp or the `hostOnline` flag, see
+ * `parseHostOnline`) are ignored, never rejected.
  */
 export function parseMeta(raw: unknown): RoomMeta | null {
   const obj = asObject(raw);
@@ -106,6 +108,21 @@ export function parseMeta(raw: unknown): RoomMeta | null {
     sheriffOn: typeof sheriffOn === 'boolean' ? sheriffOn : DEFAULT_SHERIFF_ON,
     createdAt: typeof createdAt === 'number' && Number.isFinite(createdAt) ? createdAt : 0,
   };
+}
+
+/**
+ * The host presence flag `meta/hostOnline`: the stored boolean, or null when
+ * `meta` has none (a room from before the flag) or holds anything else. Kept
+ * out of `RoomMeta`, like the `lastActive` stamp. Never throws.
+ */
+export function parseHostOnline(rawMeta: unknown): boolean | null {
+  try {
+    const obj = asObject(rawMeta);
+    const value = obj ? own(obj, META_HOST_ONLINE_FIELD) : undefined;
+    return typeof value === 'boolean' ? value : null;
+  } catch {
+    return null; // e.g. a throwing getter on hostile input
+  }
 }
 
 /**
@@ -312,8 +329,9 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
  * `sheriff`, `night/locked`, `night/killed/{id}`, `events/{id}`, whole `witch`
  * (`null` once both potions are unused again).
  *
- * The activity stamps (`meta/lastActive`, `players/{id}/lastSeen`) are not in
- * `RoomState`, so they are never written or deleted here: field-level writes
+ * The activity stamps (`meta/lastActive`, `players/{id}/lastSeen`) and the
+ * host presence flag (`meta/hostOnline`) are not in `RoomState`, so they are
+ * never written or deleted here: field-level writes
  * leave them alone, and only a removed player's whole record (stamp included)
  * is deleted. The room service adds fresh stamps on top (`room.ts`).
  */

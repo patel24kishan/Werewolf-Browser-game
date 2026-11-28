@@ -38,9 +38,11 @@ export {
 export {
   HOST_ONLY_SECTIONS,
   META_ACTIVITY_FIELD,
+  META_HOST_ONLINE_FIELD,
   PLAYER_ACTIVITY_FIELD,
   ROOM_SECTIONS,
   metaFieldPath,
+  metaHostOnlinePath,
   metaLastActivePath,
   playerLastSeenPath,
   nightKilledPath,
@@ -53,7 +55,7 @@ export {
   type PlayerField,
   type RoomSection,
 } from './paths';
-export { buildRoomState, diffRoomState, type RawRoom } from './roomData';
+export { buildRoomState, diffRoomState, parseHostOnline, type RawRoom } from './roomData';
 export { SERVER_TIMESTAMP, isServerTimestamp, parsePath, type JsonValue } from './tree';
 export { getBackend, getVisitCounter, readFirebaseConfig } from './backend';
 export { VISITS_PATH, parseVisitCount, type VisitCounter } from './stats';

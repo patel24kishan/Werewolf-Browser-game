@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { DEALT_ROLE_IDS, MAX_PLAYERS, MIN_PLAYERS, MIN_WEREWOLVES, NAME_MAX_LENGTH, SPECIAL_ROLE_IDS, maxWerewolves } from '@/game';
 import { ALPHABET, ROOM_SECTIONS } from '@/net';
-import { META_ACTIVITY_FIELD, META_FIELDS, PLAYER_ACTIVITY_FIELD, PLAYER_FIELDS } from '@/net/paths';
+import { META_ACTIVITY_FIELD, META_FIELDS, META_HOST_ONLINE_FIELD, PLAYER_ACTIVITY_FIELD, PLAYER_FIELDS } from '@/net/paths';
 
 type RuleNode = { [key: string]: RuleNode | string | boolean };
 
@@ -97,7 +97,7 @@ describe('database.rules.json', () => {
   it('validates every meta field and nothing else', () => {
     const meta = node('rooms', '$code', 'meta');
     const fields = Object.keys(meta).filter((k) => !k.startsWith('.') && k !== '$other');
-    expect(fields.sort()).toEqual([...META_FIELDS, META_ACTIVITY_FIELD].sort());
+    expect(fields.sort()).toEqual([...META_FIELDS, META_ACTIVITY_FIELD, META_HOST_ONLINE_FIELD].sort());
     expect(rule(meta, '.validate')).toBe(
       `newData.hasChildren([${META_FIELDS.map((f) => `'${f}'`).join(', ')}])`,
     );
@@ -203,6 +203,19 @@ describe('database.rules.json', () => {
     const fields = Object.keys(pid).filter((k) => !k.startsWith('.') && k !== '$other');
     expect(fields.sort()).toEqual([...PLAYER_FIELDS, PLAYER_ACTIVITY_FIELD].sort());
     expect(rule(node('rooms', '$code', 'meta'), '.write') as string).toContain('!data.exists()');
+  });
+
+  it('accepts the host presence flag only as an optional boolean that only the host can write', () => {
+    expect(META_HOST_ONLINE_FIELD).toBe('hostOnline');
+    // No own read or write: readable with the rest of meta, writable only through the host's room-level write.
+    expect(node('rooms', '$code', 'meta', 'hostOnline')).toEqual({ '.validate': 'newData.isBoolean()' });
+    // Optional: rooms from before the flag stay valid.
+    expect(rule(node('rooms', '$code', 'meta'), '.validate') as string).not.toContain('hostOnline');
+    // meta's own write only creates the room, so a player can never set or fake the flag.
+    expect(rule(node('rooms', '$code', 'meta'), '.write') as string).toContain('!data.exists()');
+    expect(rule(room, '.write')).toBe(`auth != null && ${HOST}`);
+    // No rule expression depends on it (nothing is granted because a phone claims the host is online).
+    expect(allRules().filter((r) => typeof r.expr === 'string' && r.expr.includes('hostOnline'))).toEqual([]);
   });
 
   it('blocks a non-host from changing alive (no self-resurrection)', () => {

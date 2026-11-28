@@ -6,7 +6,7 @@
  * Layout (`design/companion-architecture.md`, "Data layout", plus `spares` and `witch`):
  *
  * ```
- * rooms/{code}/meta            host writes; everyone in the room reads (+ lastActive stamp)
+ * rooms/{code}/meta            host writes; everyone in the room reads (+ lastActive stamp, hostOnline flag)
  * rooms/{code}/deck            host writes; everyone reads
  * rooms/{code}/players/{id}    that player writes name/ready/connected/lastSeen; host writes all
  * rooms/{code}/cards/{id}      { role }: that player and the host read; host writes
@@ -57,9 +57,24 @@ export const META_ACTIVITY_FIELD = 'lastActive';
 /** See `META_ACTIVITY_FIELD`. */
 export const PLAYER_ACTIVITY_FIELD = 'lastSeen';
 
+/**
+ * Host presence flag (`meta/hostOnline`, boolean): `true` while the host's
+ * phone is connected, `false` once its queued onDisconnect fires (refresh,
+ * closed tab, lost signal) or the host hands hosting over. Like the activity
+ * stamps it is not part of `RoomState`: only the room service writes it (as
+ * the host) and `RoomView.hostOnline` exposes it. Rooms from before the flag
+ * have none, which reads as "unknown", never as "disconnected".
+ */
+export const META_HOST_ONLINE_FIELD = 'hostOnline';
+
 /** `rooms/{code}/meta/lastActive` */
 export function metaLastActivePath(code: string): string {
   return `${sectionPath(code, 'meta')}/${META_ACTIVITY_FIELD}`;
+}
+
+/** `rooms/{code}/meta/hostOnline` (see `META_HOST_ONLINE_FIELD`) */
+export function metaHostOnlinePath(code: string): string {
+  return `${sectionPath(code, 'meta')}/${META_HOST_ONLINE_FIELD}`;
 }
 
 /** `rooms/{code}/players/{id}/lastSeen` */

@@ -23,6 +23,18 @@
  *   `players/{myId}/lastSeen`, both to `SERVER_TIMESTAMP`. Presence stamps
  *   `lastSeen` when it registers and queues a second onDisconnect that stamps
  *   it again when the phone goes away. The stamps are not part of `RoomState`.
+ * - **Host presence** (`meta/hostOnline`, B1). While this client is the host,
+ *   it keeps an `onDisconnect(meta/hostOnline, false)` queued, writes
+ *   `hostOnline: true` once that is registered, and when it reads anything
+ *   but true it queues the onDisconnect again (a fired one is used up) and
+ *   writes true again, at most once per `meta` value it reads, so a failing
+ *   write never loops. A host that hands hosting over writes
+ *   `hostOnline: false` in the same update as the new `hostId` and cancels its
+ *   queued write; the new host's phone then registers its own and sets the
+ *   flag back to true (so if the new host's phone is closed, players see the
+ *   host as away). Ending the session cancels it before deleting the room.
+ *   Like the stamps, the flag is not part of `RoomState`: `RoomView.hostOnline`
+ *   exposes it.
  */
 import {
   applyAction,
@@ -33,12 +45,13 @@ import {
   type PlayerId,
   type RoomState,
 } from '@/game';
-import { buildRoomState, diffRoomState, parseMeta, type RawRoom } from './roomData';
+import { buildRoomState, diffRoomState, parseHostOnline, parseMeta, type RawRoom } from './roomData';
 import type { DisconnectHandle, RoomBackend, Unsubscribe } from './RoomBackend';
 import { ROOM_CODE_PATTERN } from './roomCode';
 import {
   PLAYER_ACTIVITY_FIELD,
   isWithin,
+  metaHostOnlinePath,
   metaLastActivePath,
   playerEntryPath,
   playerFieldPath,
@@ -77,6 +90,13 @@ export interface RoomView {
   /** True when `meta.hostId === myId`. */
   readonly isHost: boolean;
   /**
+   * The host presence flag `meta/hostOnline`: true while the host's phone is
+   * connected, false once it disconnected (or handed hosting to a phone that
+   * has not connected yet). Null when unknown: the room is missing, or it has
+   * no flag (a room from before the flag). Only `false` means "host away".
+   */
+  readonly hostOnline: boolean | null;
+  /**
    * The room as this client may see it, or null when it does not exist. For a
    * player, `cards` and `events` hold only its own entry, and `night`,
    * `spares` and `witch` are always empty (both potions unused).
@@ -111,14 +131,14 @@ export interface OpenRoomOptions {
   readonly rng?: () => number;
   /** Clock (ms since the epoch) for reveal events. Default `Date.now`. */
   readonly now?: () => number;
-  /** Keep `connected` up to date with onDisconnect. Default true. */
+  /** Keep `connected` (and, as the host, `meta/hostOnline`) up to date with onDisconnect. Default true. */
   readonly presence?: boolean;
 }
 
 /** A uniform number in [0, 1) from the CSPRNG. */
 export function cryptoRng(): number {
   const words = globalThis.crypto.getRandomValues(new Uint32Array(2));
-  // 53 random bits → exactly representable double in [0, 1).
+  // 53 random bits â†’ exactly representable double in [0, 1).
   return (words[0] * 2 ** 21 + (words[1] >>> 11)) / 2 ** 53;
 }
 
@@ -159,10 +179,16 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
   const loadWaiters: Array<(view: RoomView) => void> = [];
   let isHost = false;
   let closed = false;
-  let view: RoomView = { code, myId, loaded: false, exists: false, isHost: false, state: null };
+  let view: RoomView = { code, myId, loaded: false, exists: false, isHost: false, hostOnline: null, state: null };
   let queue: Promise<unknown> = Promise.resolve();
   let presence: Promise<DisconnectHandle | null> | null = null;
   let asserting = false;
+  let hostPresence: Promise<DisconnectHandle | null> | null = null;
+  let hostAsserting = false;
+  /** The raw `meta` value the last `hostOnline = true` write was made for: one write per value, so no loop. */
+  let hostAssertedFor: unknown = undefined;
+  /** Set while `deleteRoom` runs: no new host presence for a room being deleted. */
+  let ending = false;
 
   function wantedSources(host: boolean): Map<SourceKey, string> {
     const m = new Map<SourceKey, string>([
@@ -254,7 +280,8 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
   function refresh(): void {
     const state = rebuildState();
     const loaded = [...listeners.keys()].every((k) => delivered.has(k));
-    view = { code, myId, loaded, exists: state !== null, isHost: isHost && state !== null, state };
+    const hostOnline = state === null ? null : parseHostOnline(raw.get('meta'));
+    view = { code, myId, loaded, exists: state !== null, isHost: isHost && state !== null, hostOnline, state };
     if (loaded) for (const resolve of loadWaiters.splice(0)) resolve(view);
     for (const listener of [...viewListeners]) {
       try {
@@ -264,6 +291,72 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
       }
     }
     checkPresence();
+    checkHostPresence();
+  }
+
+  /**
+   * As the host: keeps the `meta/hostOnline` onDisconnect queued and the flag
+   * true. No longer the host (handover, room gone): cancels the queued write.
+   */
+  function checkHostPresence(): void {
+    if (!presenceOn || closed || !view.loaded) return;
+    if (view.isHost && !ending) {
+      const meta = raw.get('meta');
+      if (hostPresence === null) {
+        hostAssertedFor = meta; // registering writes true itself
+        hostPresence = registerHostPresence();
+        return;
+      }
+      if (view.hostOnline === true || hostAsserting || meta === hostAssertedFor) return;
+      hostAsserting = true;
+      hostAssertedFor = meta;
+      // A `false` usually means the queued write fired (the connection dropped), which uses it up
+      // on a real server: queue it again, then write true (`registerHostPresence` does both).
+      const next = hostPresence
+        .then(async (old) => {
+          if (old === null || closed || !view.isHost || ending) return old;
+          return (await registerHostPresence()) ?? old;
+        })
+        .catch(() => null);
+      hostPresence = next;
+      void next.finally(() => {
+        hostAsserting = false;
+        checkHostPresence(); // a newer `false` that arrived meanwhile (never the same value twice)
+      });
+    } else if (hostPresence !== null) {
+      cancelHostPresence();
+    }
+  }
+
+  /** Drops the queued `hostOnline = false`; resolves once it is cancelled (never rejects). */
+  function cancelHostPresence(): Promise<void> {
+    const handle = hostPresence;
+    hostPresence = null;
+    hostAssertedFor = undefined;
+    if (handle === null) return Promise.resolve();
+    return handle.then((h) => h?.cancel()).catch(() => undefined);
+  }
+
+  /** `hostOnline = true`, stamped like every other host write. */
+  function writeHostOnline(): Promise<void> {
+    return backend.update({ [metaHostOnlinePath(code)]: true, [metaLastActivePath(code)]: SERVER_TIMESTAMP });
+  }
+
+  /**
+   * Queues `meta/hostOnline = false` for when this phone disconnects, then
+   * writes `true` (if this client is still the host). Resolves null when the
+   * registration failed: then the flag is left alone, since a `true` that
+   * nothing would ever clear is worse than no flag.
+   */
+  async function registerHostPresence(): Promise<DisconnectHandle | null> {
+    let handle: DisconnectHandle;
+    try {
+      handle = await backend.onDisconnect(metaHostOnlinePath(code), false);
+    } catch {
+      return null;
+    }
+    if (!closed && view.isHost && !ending) await writeHostOnline().catch(() => undefined);
+    return handle;
   }
 
   function checkPresence(): void {
@@ -352,6 +445,8 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
       if (outside !== undefined) return fail('forbidden-write', 'A player can only change their own record.');
     }
     const writes = withActivity(diff, current.isHost);
+    // Handing hosting over: the flag says "away" until the new host's phone sets it back.
+    if (current.isHost && result.state.meta.hostId !== myId) writes[metaHostOnlinePath(code)] = false;
     if (Object.keys(writes).length > 0) {
       try {
         await backend.update(writes);
@@ -373,9 +468,14 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
     if (closed) return fail('closed', 'The room is closed.');
     if (!current.state) return fail('room-missing', 'This game does not exist.');
     if (!current.isHost) return fail('not-host', 'Only the host can end the session.');
+    // Cancel the queued hostOnline write first, so it cannot land on the deleted room.
+    ending = true;
+    await cancelHostPresence();
     try {
       await backend.remove(roomRoot(code));
     } catch (error) {
+      ending = false;
+      checkHostPresence();
       return fail('write-failed', error instanceof Error ? error.message : 'The write failed.');
     }
     return { ok: true, state: current.state };

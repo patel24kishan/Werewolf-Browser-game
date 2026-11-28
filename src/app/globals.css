@@ -1911,3 +1911,64 @@ a:hover {
   font-weight: 600;
   letter-spacing: 2px;
 }
+
+/* ---- Host disconnected overlay (B1) ---- */
+.host-away-under {
+  display: contents;
+}
+.host-away {
+  position: fixed;
+  inset: 0;
+  z-index: 1100; /* above every other layer: the attack flash, the guide, the QR view */
+  padding: 24px;
+  background: var(--overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+}
+.host-away__panel {
+  width: 100%;
+  max-width: 400px;
+  padding: 32px 24px;
+  border-radius: 16px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.host-away__dots {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.host-away__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--gold);
+  opacity: 0.3;
+  animation: host-away-pulse 1.5s ease-in-out infinite;
+}
+.host-away__dot:nth-child(2) {
+  animation-delay: 0.25s;
+}
+.host-away__dot:nth-child(3) {
+  animation-delay: 0.5s;
+}
+@keyframes host-away-pulse {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .host-away__dot {
+    animation: none;
+    opacity: 1;
+  }
+}

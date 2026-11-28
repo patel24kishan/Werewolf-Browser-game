@@ -231,6 +231,20 @@ describe.skipIf(!config)('database.rules.json on the live project', () => {
     await expectDenied('lastSeen-only record', () => late.update({ [p(`players/${lateId}/lastSeen`)]: SERVER_TIME }));
   });
 
+  it('lets only the host set the host presence flag, as a boolean (also queued on disconnect)', async () => {
+    await host.update({ [p('meta/hostOnline')]: true });
+    expect(await player.read(p('meta/hostOnline'))).toBe(true);
+    const handle = await host.onDisconnect(p('meta/hostOnline'), false);
+    await handle.cancel();
+    await host.update({ [p('meta/hostOnline')]: false });
+    expect(await late.read(p('meta/hostOnline'))).toBe(false);
+    await expectDenied('non-boolean hostOnline', () => host.update({ [p('meta/hostOnline')]: 'yes' }));
+    await expectDenied('player faking hostOnline', () => player.update({ [p('meta/hostOnline')]: true }));
+    await expectDenied('stranger faking hostOnline', () => late.update({ [p('meta/hostOnline')]: true }));
+    await expectDenied('player deleting hostOnline', () => player.update({ [p('meta/hostOnline')]: null }));
+    await host.update({ [p('meta/hostOnline')]: true });
+  });
+
   it('rejects malformed host writes and unknown sections', async () => {
     await expectDenied('unknown role', () => host.update({ [p(`cards/${OTHER}`)]: { role: 'sheriff' } }));
     await expectDenied('unknown section', () => host.update({ [p('extra')]: 1 }));

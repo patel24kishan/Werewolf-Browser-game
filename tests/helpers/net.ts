@@ -71,6 +71,8 @@ export class RecordingBackend implements RoomBackend {
   readonly updates: Array<Record<string, unknown>> = [];
   readonly removed: string[] = [];
   readonly disconnects: Array<{ path: string; value: unknown }> = [];
+  /** Paths whose queued onDisconnect write this client cancelled, in order. */
+  readonly cancelled: string[] = [];
 
   constructor(readonly inner: RoomBackend) {}
 
@@ -107,8 +109,14 @@ export class RecordingBackend implements RoomBackend {
     return this.inner.remove(path);
   }
 
-  onDisconnect(path: string, value: unknown): Promise<DisconnectHandle> {
+  async onDisconnect(path: string, value: unknown): Promise<DisconnectHandle> {
     this.disconnects.push({ path, value });
-    return this.inner.onDisconnect(path, value);
+    const handle = await this.inner.onDisconnect(path, value);
+    return {
+      cancel: async () => {
+        this.cancelled.push(path);
+        await handle.cancel();
+      },
+    };
   }
 }

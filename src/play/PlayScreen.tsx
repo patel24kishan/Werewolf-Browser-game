@@ -1,10 +1,11 @@
 'use client';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { countedPlayerIds } from '@/game';
 import { isRoomCode } from '@/net';
 import { Button, PageShell } from '@/ui/components';
 import { useRoom } from '@/ui/useRoom';
+import { HostAwayOverlay } from './HostAwayOverlay';
 import { PlayerView } from './PlayerView';
 import { PlayerLobby, type LobbyPlayer } from './PlayerLobby';
 
@@ -49,11 +50,18 @@ export function PlayScreen() {
   if (nowHost) return <Message title="Opening your game…" onStart={toStart} />;
   if (missingMe) return <Message title="Joining…" onStart={toStart} />;
 
+  // B1: in the lobby and in the game alike, a host who went away shows on top (the screen stays underneath).
+  const withHostAway = (screen: ReactNode) => (
+    <HostAwayOverlay hostOnline={view.hostOnline} isHost={view.isHost}>
+      {screen}
+    </HostAwayOverlay>
+  );
+
   if (state.meta.status === 'lobby') {
     const players: LobbyPlayer[] = Object.entries(state.players)
       .map(([id, p]) => ({ id, name: p.name, ready: p.ready }))
       .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-    return (
+    return withHostAway(
       <PlayerLobby
         code={code}
         players={players}
@@ -62,16 +70,18 @@ export function PlayScreen() {
         joined={countedPlayerIds(state).length}
         onSetReady={(ready) => void room.dispatch({ type: 'setReady', ready })}
         onLeave={toStart}
-      />
+      />,
     );
   }
 
   // Only this player's own card is ever read.
   const myCard = Object.hasOwn(state.cards, view.myId) ? state.cards[view.myId] : undefined;
-  if (!myCard) return <Message title="You're not in this round" body="Ask the host to add you next game." onStart={toStart} />;
+  if (!myCard) {
+    return withHostAway(<Message title="You're not in this round" body="Ask the host to add you next game." onStart={toStart} />);
+  }
   const me = state.players[view.myId];
   const event = Object.hasOwn(state.events, view.myId) ? state.events[view.myId] : undefined;
-  return (
+  return withHostAway(
     <PlayerView
       name={me.name}
       code={code}
@@ -81,6 +91,6 @@ export function PlayScreen() {
       killedAt={event?.killedAt}
       isSheriff={state.sheriff === view.myId}
       notice={state.meta.status === 'over' ? 'Game over. The host is setting up the next game.' : undefined}
-    />
+    />,
   );
 }
