@@ -110,8 +110,12 @@ export function TextField({ label, helper, error, code = false, ...input }: Text
   );
 }
 
-/** Back button on the left (44px) and an optional label on the right. */
-export function TopBar({ onBack, children }: { onBack?: () => void; children?: ReactNode }) {
+/**
+ * Back button on the left (44px) and an optional label on the right. Without a
+ * back button, `left` fills the left slot (the slot is kept even when empty, so
+ * the right side never moves).
+ */
+export function TopBar({ onBack, left, children }: { onBack?: () => void; left?: ReactNode; children?: ReactNode }) {
   return (
     <div className="topbar">
       {onBack ? (
@@ -119,7 +123,7 @@ export function TopBar({ onBack, children }: { onBack?: () => void; children?: R
           <ChevronLeft />
         </button>
       ) : (
-        <span />
+        <span>{left}</span>
       )}
       {children}
     </div>

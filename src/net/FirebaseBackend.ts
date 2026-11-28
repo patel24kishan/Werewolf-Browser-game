@@ -13,7 +13,9 @@
  * - **Lazy.** Nothing touches Firebase until the first call, so constructing
  *   this in a static-export bundle (or during prerendering) is harmless.
  * - Call `signIn` and wait for it before reading or listening: the rules deny
- *   every read from a client that is not signed in.
+ *   every room read from a client that is not signed in. The visit counter
+ *   (`readVisits`, `countVisit`) is the exception: it needs no sign-in, so the
+ *   Start screen does not create a guest account per visitor.
  */
 import { deleteApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import {
@@ -29,11 +31,13 @@ import {
   get,
   getDatabase,
   goOffline,
+  increment,
   onDisconnect as fbOnDisconnect,
   onValue as fbOnValue,
   ref,
   remove as fbRemove,
   runTransaction,
+  set as fbSet,
   update as fbUpdate,
   type Database,
 } from 'firebase/database';
@@ -41,6 +45,7 @@ import { isSafeId } from '@/game';
 import { BackendError } from './errors';
 import type { DisconnectHandle, RoomBackend, Unsubscribe } from './RoomBackend';
 import { ROOM_CODE_PATTERN } from './roomCode';
+import { VISITS_PATH, parseVisitCount, type VisitCounter } from './stats';
 import { isObjectNode, normalizeWrites, parsePath, sanitizeValue, type JsonValue } from './tree';
 
 /** The Firebase web-app settings the backend needs (all public client config, not secrets). */
@@ -95,7 +100,7 @@ function asError(error: unknown): Error {
 }
 
 /** The real-app backend. Construct once (see `getBackend`) and reuse. */
-export class FirebaseBackend implements RoomBackend {
+export class FirebaseBackend implements RoomBackend, VisitCounter {
   private services: Services | null = null;
   private ownsApp = false;
   private signInPromise: Promise<string> | null = null;
@@ -284,6 +289,30 @@ export class FirebaseBackend implements RoomBackend {
         }
       },
     };
+  }
+
+  /** Reads `stats/visits` (public; no sign-in needed). */
+  async readVisits(): Promise<number | null> {
+    const { db } = this.init();
+    try {
+      return parseVisitCount((await get(ref(db, VISITS_PATH))).val());
+    } catch (error) {
+      throw wrapError(error, 'Reading the visit count');
+    }
+  }
+
+  /**
+   * Adds one visit with the server-side `increment(1)` (atomic, no read first),
+   * then reads the total back. The rules accept only "old value + 1".
+   */
+  async countVisit(): Promise<number | null> {
+    const { db } = this.init();
+    try {
+      await fbSet(ref(db, VISITS_PATH), increment(1));
+    } catch (error) {
+      throw wrapError(error, 'Counting the visit');
+    }
+    return this.readVisits();
   }
 
   /**

@@ -22,6 +22,9 @@
  * - **claimRoom** is decided by the leader against its replica, so exactly one
  *   of several concurrent claims for a code wins; the decision is carried in
  *   the commit.
+ * - **countVisit** is likewise computed by the leader (current total + 1), so
+ *   concurrent bumps from several tabs are never lost. It only ever touches
+ *   `stats/visits`.
  * - **Late-joining tab**: sends `hello`; the leader replies with a snapshot
  *   (tree, sequence number, epoch). Reads, writes and subscriptions wait until
  *   the tab has a snapshot.
@@ -56,6 +59,7 @@ import { isSafeId } from '@/game';
 import { BackendError } from './errors';
 import type { DisconnectHandle, RoomBackend, Unsubscribe } from './RoomBackend';
 import { ROOM_CODE_PATTERN } from './roomCode';
+import { VISITS_PATH, parseVisitCount, type VisitCounter } from './stats';
 import {
   EMPTY_ROOT,
   canonicalJson,
@@ -163,6 +167,7 @@ interface Commit {
 type Op =
   | { kind: 'update'; writes: Write[] }
   | { kind: 'claim'; path: string; value: JsonValue }
+  | { kind: 'countVisit' }
   | { kind: 'odSet'; path: string; value: JsonValue }
   | { kind: 'odCancel'; path: string }
   | { kind: 'odFire' };
@@ -170,6 +175,7 @@ type Op =
 type WireOp =
   | { kind: 'update'; writes: Record<string, JsonValue> }
   | { kind: 'claim'; path: string; value: JsonValue }
+  | { kind: 'countVisit' }
   | { kind: 'odSet'; path: string; value: JsonValue }
   | { kind: 'odCancel'; path: string }
   | { kind: 'odFire' };
@@ -250,6 +256,8 @@ function parseWireOp(raw: unknown): Op {
       return { kind: 'odSet', path: parsePath(obj.path).join('/'), value: sanitizeValue(obj.value) };
     case 'odCancel':
       return { kind: 'odCancel', path: parsePath(obj.path).join('/') };
+    case 'countVisit':
+      return { kind: 'countVisit' };
     case 'odFire':
       return { kind: 'odFire' };
     default:
@@ -364,7 +372,7 @@ interface QueuedOp {
  * the same channel name. See the file comment for the ordering design and its
  * limits. Call `close()` when done (tests) or let the tab close (browser).
  */
-export class MemoryBackend implements RoomBackend {
+export class MemoryBackend implements RoomBackend, VisitCounter {
   /** Id of this replica (one per tab/instance); not the guest id. */
   readonly instanceId: string;
 
@@ -489,6 +497,22 @@ export class MemoryBackend implements RoomBackend {
   /** Deletes the value at `path`. */
   async remove(path: string): Promise<void> {
     await this.update({ [path]: null });
+  }
+
+  /** The visit total at `stats/visits`, or `null` when there is none. */
+  async readVisits(): Promise<number | null> {
+    return parseVisitCount(await this.read(VISITS_PATH));
+  }
+
+  /**
+   * Adds one visit (decided by the leader, like a server-side increment) and
+   * resolves with the total afterwards. Rejects (`rejected`) when the stored
+   * value is not a count, mirroring the database rules.
+   */
+  async countVisit(): Promise<number | null> {
+    const ok = await this.submit({ kind: 'countVisit' });
+    if (!ok) throw new BackendError('rejected', 'The visit count is not a number.');
+    return this.readVisits();
   }
 
   /** Queues a write for when this instance closes or its tab dies. */
@@ -682,6 +706,14 @@ export class MemoryBackend implements RoomBackend {
         if (getAt(r.tree, op.path.split('/')) === null) writes = [[op.path, op.value]];
         else result = false;
         break;
+      case 'countVisit': {
+        const segments = VISITS_PATH.split('/');
+        const current = getAt(r.tree, segments);
+        const count = current === null ? 0 : parseVisitCount(current);
+        if (count === null || count >= Number.MAX_SAFE_INTEGER) result = false;
+        else writes = [[VISITS_PATH, count + 1]];
+        break;
+      }
       case 'odSet':
         od = { owner, op: 'set', path: op.path, value: op.value };
         break;

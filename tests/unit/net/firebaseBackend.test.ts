@@ -55,6 +55,8 @@ const sdk = vi.hoisted(() => {
       return unsubscribeValue;
     }),
     update: vi.fn(async () => undefined),
+    set: vi.fn(async () => undefined),
+    increment: vi.fn((delta: number) => ({ '.sv': { increment: delta } })),
     remove: vi.fn(async () => undefined),
     runTransaction: vi.fn(async (r: { path: string }, fn: (current: unknown) => unknown) => {
       if (!state.transaction) throw new Error('no transaction behaviour set');
@@ -83,6 +85,8 @@ vi.mock('firebase/database', () => ({
   get: sdk.get,
   onValue: sdk.onValue,
   update: sdk.update,
+  set: sdk.set,
+  increment: sdk.increment,
   remove: sdk.remove,
   runTransaction: sdk.runTransaction,
   onDisconnect: sdk.onDisconnect,
@@ -389,6 +393,47 @@ describe('FirebaseBackend.onDisconnect', () => {
   });
 });
 
+describe('FirebaseBackend visit counter', () => {
+  it('readVisits() reads stats/visits without signing in', async () => {
+    const backend = new FirebaseBackend(CONFIG);
+    expect(await backend.readVisits()).toBeNull();
+    sdk.state.data['stats/visits'] = 1284;
+    expect(await backend.readVisits()).toBe(1284);
+    expect(sdk.get).toHaveBeenCalledWith({ path: 'stats/visits' });
+    expect(sdk.signInAnonymously).not.toHaveBeenCalled();
+    expect(sdk.onAuthStateChanged).not.toHaveBeenCalled();
+  });
+
+  it('readVisits() treats a stored non-count as unknown', async () => {
+    const backend = new FirebaseBackend(CONFIG);
+    for (const bad of ['12', -1, 1.5, { n: 1 }, true]) {
+      sdk.state.data['stats/visits'] = bad;
+      expect(await backend.readVisits()).toBeNull();
+    }
+  });
+
+  it('countVisit() sets increment(1) at stats/visits, then reads the total back', async () => {
+    const backend = new FirebaseBackend(CONFIG);
+    sdk.set.mockImplementationOnce(async () => {
+      sdk.state.data['stats/visits'] = 42;
+    });
+    expect(await backend.countVisit()).toBe(42);
+    expect(sdk.increment).toHaveBeenCalledWith(1);
+    expect(sdk.set).toHaveBeenCalledTimes(1);
+    expect(sdk.set).toHaveBeenCalledWith({ path: 'stats/visits' }, { '.sv': { increment: 1 } });
+    expect(sdk.update).not.toHaveBeenCalled();
+    expect(sdk.signInAnonymously).not.toHaveBeenCalled();
+  });
+
+  it('countVisit() wraps a denied write as BackendError rejected', async () => {
+    const backend = new FirebaseBackend(CONFIG);
+    sdk.set.mockRejectedValueOnce(new Error('PERMISSION_DENIED'));
+    expect(await errorCode(backend.countVisit())).toBe('rejected');
+    sdk.get.mockRejectedValueOnce(new Error('PERMISSION_DENIED'));
+    expect(await errorCode(backend.readVisits())).toBe('rejected');
+  });
+});
+
 describe('getBackend', () => {
   const NAMES = [
     'NEXT_PUBLIC_BACKEND',
@@ -445,6 +490,13 @@ describe('getBackend', () => {
     const backend = getBackend();
     expect(backend).toBeInstanceOf(Fresh);
     expect(getBackend()).toBe(backend);
+    expect(sdk.initializeApp).not.toHaveBeenCalled();
+  });
+
+  it('getVisitCounter() is the same lazy instance as getBackend()', async () => {
+    setFirebaseEnv();
+    const { getBackend, getVisitCounter } = await import('@/net/backend');
+    expect(getVisitCounter()).toBe(getBackend());
     expect(sdk.initializeApp).not.toHaveBeenCalled();
   });
 

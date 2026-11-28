@@ -9,8 +9,9 @@ import { BackendNotConfiguredError } from './errors';
 import { FirebaseBackend, type FirebaseConfig } from './FirebaseBackend';
 import { MemoryBackend } from './MemoryBackend';
 import type { RoomBackend } from './RoomBackend';
+import type { VisitCounter } from './stats';
 
-let instance: RoomBackend | null = null;
+let instance: (RoomBackend & VisitCounter) | null = null;
 
 /**
  * The Firebase web config from the build-time environment.
@@ -58,4 +59,15 @@ export function getBackend(): RoomBackend {
   }
   instance = new FirebaseBackend(readFirebaseConfig());
   return instance;
+}
+
+/**
+ * The visit counter of the app's backend (the same instance as `getBackend()`).
+ * Using it does not sign in.
+ *
+ * @throws BackendNotConfiguredError like `getBackend`.
+ */
+export function getVisitCounter(): VisitCounter {
+  getBackend();
+  return instance!;
 }

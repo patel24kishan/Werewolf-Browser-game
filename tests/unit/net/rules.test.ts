@@ -50,7 +50,7 @@ describe('database.rules.json', () => {
       expect(rule(root, kind)).toBeUndefined();
       expect(rule(node('rooms'), kind)).toBeUndefined();
     }
-    expect(Object.keys(root)).toEqual(['rooms']);
+    expect(Object.keys(root)).toEqual(['rooms', 'stats']);
     expect(Object.keys(node('rooms'))).toEqual(['$code']);
   });
 
@@ -58,8 +58,8 @@ describe('database.rules.json', () => {
     expect(rule(room, '.read')).toBeUndefined();
   });
 
-  it('never contains a literal true read or write', () => {
-    for (const r of allRules()) {
+  it('never contains a literal true read or write under /rooms', () => {
+    for (const r of allRules(node('rooms'), ['rooms'])) {
       if (r.kind === '.read' || r.kind === '.write') {
         expect(typeof r.expr, `${r.at} ${r.kind}`).toBe('string');
         expect(r.expr as string, `${r.at} ${r.kind}`).toContain('auth != null');
@@ -207,5 +207,33 @@ describe('database.rules.json', () => {
         '$pid.length <= 128 && $pid.matches(/^[A-Za-z0-9_-]+$/)',
       );
     }
+  });
+});
+
+describe('database.rules.json: the public visit counter (/stats)', () => {
+  const stats = node('stats');
+  const visits = node('stats', 'visits');
+  const WRITE =
+    'newData.isNumber() && ((!data.exists() && newData.val() === 1) || (data.isNumber() && newData.val() === data.val() + 1))';
+
+  it('has only visits plus a closed $other, and no rule on /stats itself', () => {
+    expect(Object.keys(stats)).toEqual(['visits', '$other']);
+    for (const kind of ['.read', '.write', '.validate'] as const) expect(rule(stats, kind)).toBeUndefined();
+    expect(node('stats', '$other')).toEqual({ '.read': false, '.write': false, '.validate': false });
+  });
+
+  it('lets anyone read the total, with no auth needed', () => {
+    expect(rule(visits, '.read')).toBe(true);
+  });
+
+  it('accepts only old value + 1 (or 1 when empty): no sets, decrements or deletes', () => {
+    expect(rule(visits, '.write')).toBe(WRITE);
+    expect(rule(visits, '.validate')).toBe('newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1');
+    expect(Object.keys(visits).filter((k) => !k.startsWith('.'))).toEqual([]);
+  });
+
+  it('is the only literal true anywhere in the rules', () => {
+    const literal = allRules().filter((r) => r.expr === true);
+    expect(literal).toEqual([{ at: 'stats/visits', kind: '.read', expr: true }]);
   });
 });

@@ -346,6 +346,30 @@ a:hover {
   text-align: center;
 }
 
+/* Visit counter in the Start top bar's left slot (mockup: start-visits-counter.png). */
+.visits-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+/* Body font, not Cinzel: Cinzel's "1" reads as a capital I on its own. */
+.visits-pill__count {
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+}
+.visits-pill__label {
+  font-size: 13px;
+  color: var(--text-3);
+}
+
 /* ---- Player list ---- */
 .rows {
   list-style: none;

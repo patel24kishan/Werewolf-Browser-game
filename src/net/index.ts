@@ -51,4 +51,5 @@ export {
 } from './paths';
 export { buildRoomState, diffRoomState, type RawRoom } from './roomData';
 export { parsePath, type JsonValue } from './tree';
-export { getBackend, readFirebaseConfig } from './backend';
+export { getBackend, getVisitCounter, readFirebaseConfig } from './backend';
+export { VISITS_PATH, parseVisitCount, type VisitCounter } from './stats';

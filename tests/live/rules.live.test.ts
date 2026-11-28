@@ -7,6 +7,9 @@
  * Three anonymous guests (host, player, latecomer) use one throwaway room,
  * which the host deletes at the end (also on failure). No config value or
  * token is ever printed.
+ *
+ * The visit-counter block uses a client that never signs in. It adds exactly
+ * one real visit to `stats/visits` per run (every other write is denied).
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -203,3 +206,55 @@ describe.skipIf(!config)('database.rules.json on the live project', () => {
   });
 });
 
+describe.skipIf(!config)('database.rules.json: /stats/visits on the live project', () => {
+  const run = randomUUID().slice(0, 8);
+  // Never signs in: the Start screen shows and bumps the counter without a guest account.
+  const visitor = new FirebaseBackend(config!, { appName: `live-visitor-${run}`, persistence: 'memory' });
+  const guest = new FirebaseBackend(config!, { appName: `live-visit-guest-${run}`, persistence: 'memory' });
+
+  beforeAll(async () => {
+    await guest.signIn();
+  });
+
+  afterAll(async () => {
+    await Promise.all([visitor.close(), guest.close()]);
+  });
+
+  it('lets a signed-out visitor read the total and add exactly one', async () => {
+    const before = (await visitor.readVisits()) ?? 0;
+    const after = await visitor.countVisit();
+    expect(after).not.toBeNull();
+    expect(after!).toBeGreaterThanOrEqual(before + 1); // others may visit at the same time
+  });
+
+  it('denies setting, decrementing, repeating, deleting or corrupting the total', async () => {
+    const current = await visitor.readVisits();
+    expect(current).not.toBeNull();
+    const n = current!;
+    for (const client of [visitor, guest]) {
+      await expectDenied('jump ahead', () => client.update({ 'stats/visits': n + 1000 }));
+      await expectDenied('+2', () => client.update({ 'stats/visits': n + 2 }));
+      await expectDenied('decrement', () => client.update({ 'stats/visits': n - 1 }));
+      await expectDenied('reset to 0', () => client.update({ 'stats/visits': 0 }));
+      await expectDenied('same value', () => client.update({ 'stats/visits': n }));
+      await expectDenied('fraction', () => client.update({ 'stats/visits': n + 0.5 }));
+      await expectDenied('string', () => client.update({ 'stats/visits': String(n + 1) }));
+      await expectDenied('object', () => client.update({ 'stats/visits': { n: n + 1 } }));
+      await expectDenied('delete', () => client.remove('stats/visits'));
+    }
+    expect(await visitor.readVisits()).toBeGreaterThanOrEqual(n); // nothing above went through
+  });
+
+  it('keeps everything else under /stats closed', async () => {
+    await expectDenied('write another stat', () => visitor.update({ [`stats/other-${run}`]: 1 }));
+    await expectDenied('write another stat as a guest', () => guest.update({ [`stats/other-${run}`]: 1 }));
+    await expectDenied('replace /stats', () => visitor.update({ stats: { visits: 1 } }));
+    await expectDenied('read /stats', () => visitor.read('stats'));
+    await expectDenied('read another stat', () => visitor.read(`stats/other-${run}`));
+  });
+
+  it('does not open rooms to a signed-out visitor', async () => {
+    await expectDenied('read the room list', () => visitor.read('rooms'));
+    await expectDenied('read a room meta', () => visitor.read('rooms/K7QX/meta'));
+  });
+});

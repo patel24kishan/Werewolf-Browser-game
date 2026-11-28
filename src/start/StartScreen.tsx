@@ -6,6 +6,7 @@ import { createRoom, getBackend } from '@/net';
 import { HelpButton } from '@/guide/HelpButton';
 import { Button, PageShell, TopBar } from '@/ui/components';
 import { backendErrorMessage } from '@/ui/useRoom';
+import { VisitsPill } from './VisitsPill';
 
 /** `/`: create a session or join one. */
 export function StartScreen() {
@@ -31,7 +32,7 @@ export function StartScreen() {
   return (
     <PageShell center>
       <div style={{ width: '100%' }}>
-        <TopBar>
+        <TopBar left={<VisitsPill />}>
           <HelpButton />
         </TopBar>
       </div>
