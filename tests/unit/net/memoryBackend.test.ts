@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { BackendError, MemoryBackend, GUEST_ID_STORAGE_KEY } from '@/net';
+import { BackendError, MemoryBackend, GUEST_ID_STORAGE_KEY, SERVER_TIMESTAMP } from '@/net';
 import { TabPool, idGen, settle, uniqueChannel, waitFor } from '../../helpers/net';
 
 const META = { hostId: 'host', hostMode: 'moderating', status: 'lobby', sheriffOn: true, createdAt: 1 };
@@ -299,5 +299,25 @@ describe('MemoryBackend without Web Locks', () => {
     } finally {
       await db.close();
     }
+  });
+});
+
+describe('MemoryBackend: SERVER_TIMESTAMP', () => {
+  it('stores the leader clock at apply time, the same number in every tab', async () => {
+    let leaderClock = 5_000;
+    const a = pool.open('a', { now: () => leaderClock });
+    await a.whenReady();
+    const b = pool.open('b', { now: () => 999_999 }); // a follower's clock is never used
+    await b.whenReady();
+    expect(a.isLeader).toBe(true);
+    await b.update({ 'rooms/K7QX/meta/lastActive': SERVER_TIMESTAMP, 'rooms/K7QX/players/p1': { name: 'Pat', lastSeen: SERVER_TIMESTAMP } });
+    for (const t of [a, b]) {
+      expect(await t.read('rooms/K7QX')).toEqual({ meta: { lastActive: 5_000 }, players: { p1: { name: 'Pat', lastSeen: 5_000 } } });
+    }
+    leaderClock = 6_000;
+    await b.onDisconnect('rooms/K7QX/players/p1/lastSeen', SERVER_TIMESTAMP);
+    leaderClock = 7_000;
+    await b.close();
+    await waitFor(async () => (await a.read('rooms/K7QX/players/p1/lastSeen')) === 7_000, 2000, 'stamp on disconnect');
   });
 });

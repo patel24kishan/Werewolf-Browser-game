@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, newRoomState, type Action, type RoomState } from '@/game';
 import { buildRoomState, diffRoomState } from '@/net';
-import { encodeDeck, encodeWitch, parseDeck, parsePlayers, parseSpares, parseWitch } from '@/net/roomData';
+import { encodeDeck, encodeMeta, encodeWitch, parseDeck, parseMeta, parsePlayers, parseSpares, parseWitch } from '@/net/roomData';
 
 const CODE = 'K7QX';
 const HOST = 'host';
@@ -212,5 +212,52 @@ describe('diffRoomState', () => {
   it('is empty when nothing changed', () => {
     const s = lobby(5);
     expect(diffRoomState(CODE, s, s)).toEqual({});
+  });
+});
+
+describe('activity stamps (meta/lastActive, players/{id}/lastSeen)', () => {
+  const META = { hostId: HOST, hostMode: 'moderating', status: 'lobby', sheriffOn: true, createdAt: 5 };
+  const PLAYER = { name: 'Pat', ready: true, connected: false, alive: true };
+
+  it('parses rooms with and without stamps to the same state', () => {
+    const withStamps = buildRoomState({
+      meta: { ...META, lastActive: 99 },
+      players: { p1: { ...PLAYER, lastSeen: 98 } },
+    });
+    const without = buildRoomState({ meta: META, players: { p1: PLAYER } });
+    expect(withStamps).not.toBeNull();
+    expect(withStamps).toEqual(without);
+    expect(parseMeta({ ...META, lastActive: 'garbage' })).toEqual(parseMeta(META));
+    expect(parsePlayers({ p1: { ...PLAYER, lastSeen: { nested: true } } })).toEqual({ p1: PLAYER });
+  });
+
+  it('never writes or deletes a stamp: host and player diffs stay field-level', () => {
+    let s = must(lobby(5), { type: 'deal', actorId: HOST });
+    const steps: Action[] = [
+      { type: 'startNight', actorId: HOST },
+      { type: 'toggleKilled', actorId: HOST, playerId: 'p2' },
+      { type: 'confirmKills', actorId: HOST },
+      { type: 'reveal', actorId: HOST },
+      { type: 'setConnected', actorId: 'p3', connected: false },
+      { type: 'endGame', actorId: HOST },
+      { type: 'chooseNextHost', actorId: HOST, newHostId: 'p1' },
+    ];
+    for (const action of steps) {
+      const next = must(s, action);
+      const writes = diffRoomState(CODE, s, next);
+      for (const path of Object.keys(writes)) {
+        expect(path, action.type).not.toMatch(/lastActive|lastSeen/);
+        // Never the whole meta (which would drop lastActive), never a whole existing player record.
+        expect(path, action.type).not.toBe('rooms/K7QX/meta');
+        if (/^rooms\/K7QX\/players\/[^/]+$/.test(path)) expect(writes[path], `${action.type} ${path}`).toBeNull();
+      }
+      s = next;
+    }
+  });
+
+  it('encodes meta with the game fields only (creation), so it carries no stamp to overwrite', () => {
+    const created = newRoomState(HOST, 7);
+    if (!created.ok) throw new Error('setup');
+    expect(Object.keys(encodeMeta(created.state.meta)).sort()).toEqual(['createdAt', 'hostId', 'hostMode', 'sheriffOn', 'status']);
   });
 });

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { DEALT_ROLE_IDS, MAX_PLAYERS, MIN_PLAYERS, MIN_WEREWOLVES, NAME_MAX_LENGTH, SPECIAL_ROLE_IDS, maxWerewolves } from '@/game';
 import { ALPHABET, ROOM_SECTIONS } from '@/net';
-import { META_FIELDS } from '@/net/paths';
+import { META_ACTIVITY_FIELD, META_FIELDS, PLAYER_ACTIVITY_FIELD, PLAYER_FIELDS } from '@/net/paths';
 
 type RuleNode = { [key: string]: RuleNode | string | boolean };
 
@@ -97,7 +97,7 @@ describe('database.rules.json', () => {
   it('validates every meta field and nothing else', () => {
     const meta = node('rooms', '$code', 'meta');
     const fields = Object.keys(meta).filter((k) => !k.startsWith('.') && k !== '$other');
-    expect(fields.sort()).toEqual([...META_FIELDS].sort());
+    expect(fields.sort()).toEqual([...META_FIELDS, META_ACTIVITY_FIELD].sort());
     expect(rule(meta, '.validate')).toBe(
       `newData.hasChildren([${META_FIELDS.map((f) => `'${f}'`).join(', ')}])`,
     );
@@ -184,6 +184,25 @@ describe('database.rules.json', () => {
     expect(v).toContain("newData.child('alive').val() === true");
     expect(v).toContain("newData.child('connected').val() === true");
     expect(rule(node('rooms', '$code', 'players', '$pid', '$other'), '.validate')).toBe(false);
+  });
+
+  it('accepts the activity stamps only as optional numbers no later than 5 minutes ahead of the server', () => {
+    const BOUNDED = 'newData.isNumber() && newData.val() <= now + 300000';
+    expect(META_ACTIVITY_FIELD).toBe('lastActive');
+    expect(PLAYER_ACTIVITY_FIELD).toBe('lastSeen');
+    const lastActive = node('rooms', '$code', 'meta', 'lastActive');
+    const lastSeen = node('rooms', '$code', 'players', '$pid', 'lastSeen');
+    for (const stamp of [lastActive, lastSeen]) {
+      expect(stamp).toEqual({ '.validate': BOUNDED }); // no own read/write: same writers as their siblings
+    }
+    // Optional: rooms and players from before the stamps (or without them) stay valid.
+    expect(rule(node('rooms', '$code', 'meta'), '.validate') as string).not.toContain('lastActive');
+    expect(rule(node('rooms', '$code', 'players', '$pid'), '.validate') as string).not.toContain('lastSeen');
+    // Players write lastSeen like connected (their own record); meta stays create-only for non-hosts.
+    const pid = node('rooms', '$code', 'players', '$pid');
+    const fields = Object.keys(pid).filter((k) => !k.startsWith('.') && k !== '$other');
+    expect(fields.sort()).toEqual([...PLAYER_FIELDS, PLAYER_ACTIVITY_FIELD].sort());
+    expect(rule(node('rooms', '$code', 'meta'), '.write') as string).toContain('!data.exists()');
   });
 
   it('blocks a non-host from changing alive (no self-resurrection)', () => {

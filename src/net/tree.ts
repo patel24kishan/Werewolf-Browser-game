@@ -17,6 +17,42 @@ export interface JsonObject {
   readonly [key: string]: JsonValue;
 }
 
+/**
+ * "The server's clock at the moment this write is applied", in ms since the
+ * epoch. Same wire shape as Firebase's `serverTimestamp()` (`{ ".sv":
+ * "timestamp" }`), so it may be passed as (or inside) any written value,
+ * including an `onDisconnect` value. `FirebaseBackend` hands it to the SDK as a
+ * real server value; `MemoryBackend` resolves it with its own clock when the
+ * write is applied. It never reads back: the stored value is a number.
+ */
+export const SERVER_TIMESTAMP: JsonObject = Object.freeze({ '.sv': 'timestamp' });
+
+/** True for `SERVER_TIMESTAMP` or a plain copy of it (exactly one own key `.sv` = `"timestamp"`). */
+export function isServerTimestamp(value: unknown): boolean {
+  if (value === SERVER_TIMESTAMP) return true;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== null && proto !== Object.prototype) return false;
+  const keys = Object.keys(value);
+  return keys.length === 1 && keys[0] === '.sv' && (value as Record<string, unknown>)['.sv'] === 'timestamp';
+}
+
+/** A copy of `value` with every `SERVER_TIMESTAMP` replaced by `nowMs` (other values are returned as they are). */
+export function resolveServerTimestamps(value: JsonValue, nowMs: number): JsonValue {
+  if (isServerTimestamp(value)) return nowMs;
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return Object.freeze((value as readonly JsonValue[]).map((v) => resolveServerTimestamps(v, nowMs)));
+  let changed = false;
+  const out = newNode();
+  for (const key of Object.keys(value)) {
+    const child = (value as JsonObject)[key];
+    const next = resolveServerTimestamps(child, nowMs);
+    if (next !== child) changed = true;
+    out[key] = next;
+  }
+  return changed ? Object.freeze(out) : value;
+}
+
 /** Most segments a path may have. */
 export const MAX_PATH_SEGMENTS = 32;
 /** Deepest nesting a written value may have. */
@@ -107,6 +143,7 @@ export function sanitizeValue(value: unknown, depth = 0): JsonValue {
     }
     return items.length === 0 ? null : Object.freeze(items);
   }
+  if (isServerTimestamp(value)) return SERVER_TIMESTAMP; // the one allowed non-safe-id key
   const obj = value as object;
   if (!isPlainPrototype(obj)) throw new BackendError('invalid-value', 'Only plain objects can be stored.');
   const out = newNode();

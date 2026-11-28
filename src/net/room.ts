@@ -17,6 +17,12 @@
  * - **Presence.** While this client has a player record, it keeps an
  *   `onDisconnect(players/{myId}/connected, false)` queued and sets `connected`
  *   back to true whenever it reads false.
+ * - **Activity stamps** (for the room garbage collector, `scripts/gc`). Every
+ *   write the host's dispatch makes also sets `meta/lastActive`, and every
+ *   dispatch that writes this client's own player record also sets its
+ *   `players/{myId}/lastSeen`, both to `SERVER_TIMESTAMP`. Presence stamps
+ *   `lastSeen` when it registers and queues a second onDisconnect that stamps
+ *   it again when the phone goes away. The stamps are not part of `RoomState`.
  */
 import {
   applyAction,
@@ -30,7 +36,17 @@ import {
 import { buildRoomState, diffRoomState, parseMeta, type RawRoom } from './roomData';
 import type { DisconnectHandle, RoomBackend, Unsubscribe } from './RoomBackend';
 import { ROOM_CODE_PATTERN } from './roomCode';
-import { isWithin, playerEntryPath, playerFieldPath, roomRoot, sectionPath } from './paths';
+import {
+  PLAYER_ACTIVITY_FIELD,
+  isWithin,
+  metaLastActivePath,
+  playerEntryPath,
+  playerFieldPath,
+  playerLastSeenPath,
+  roomRoot,
+  sectionPath,
+} from './paths';
+import { SERVER_TIMESTAMP } from './tree';
 
 /** An action without `actorId`: the room service always sends it as `myId`. */
 export type RoomAction = DistributiveOmit<Action, 'actorId'>;
@@ -253,9 +269,7 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
   function checkPresence(): void {
     if (!presenceOn || closed || !view.loaded || !view.state) return;
     const me = getOwn(view.state.players, myId);
-    if (me && presence === null) {
-      presence = backend.onDisconnect(playerFieldPath(code, myId, 'connected'), false).catch(() => null);
-    }
+    if (me && presence === null) presence = registerPresence();
     if (me && !me.connected && !asserting && presence !== null) {
       asserting = true;
       void presence
@@ -271,6 +285,53 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
     }
   }
 
+  /**
+   * Queues `connected = false` and `lastSeen = server time` for when this phone
+   * disconnects, then stamps `lastSeen` now. One handle cancels both. Resolves
+   * null when even the `connected` registration failed. The `lastSeen` parts
+   * are best effort: they only feed the garbage collector.
+   */
+  async function registerPresence(): Promise<DisconnectHandle | null> {
+    let handles: DisconnectHandle[];
+    try {
+      handles = [await backend.onDisconnect(playerFieldPath(code, myId, 'connected'), false)];
+    } catch {
+      return null;
+    }
+    try {
+      handles.push(await backend.onDisconnect(playerLastSeenPath(code, myId), SERVER_TIMESTAMP));
+    } catch {
+      // Without it the collector still has the stamp below and the host's.
+    }
+    if (!closed) void backend.update({ [playerLastSeenPath(code, myId)]: SERVER_TIMESTAMP }).catch(() => undefined);
+    return {
+      cancel: async () => {
+        await Promise.all(handles.map((h) => h.cancel()));
+      },
+    };
+  }
+
+  /**
+   * `writes` plus the activity stamps: `meta/lastActive` when this client is
+   * the host, and `players/{myId}/lastSeen` when the writes touch this
+   * client's own record (inside the record when the whole record is written).
+   * An empty update stays empty.
+   */
+  function withActivity(writes: Record<string, unknown>, host: boolean): Record<string, unknown> {
+    const paths = Object.keys(writes);
+    if (paths.length === 0) return writes;
+    const out: Record<string, unknown> = { ...writes };
+    if (host) out[metaLastActivePath(code)] = SERVER_TIMESTAMP;
+    const mine = playerEntryPath(code, 'players', myId);
+    const whole = out[mine];
+    if (typeof whole === 'object' && whole !== null) {
+      out[mine] = { ...(whole as Record<string, unknown>), [PLAYER_ACTIVITY_FIELD]: SERVER_TIMESTAMP };
+    } else if (whole === undefined && paths.some((p) => isWithin(p, mine))) {
+      out[playerLastSeenPath(code, myId)] = SERVER_TIMESTAMP;
+    }
+    return out;
+  }
+
   function whenLoaded(): Promise<RoomView> {
     if (view.loaded || closed) return Promise.resolve(view);
     return new Promise((resolve) => loadWaiters.push(resolve));
@@ -284,12 +345,13 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
     const action = { ...(input as object), actorId: myId } as Action;
     const result = applyAction(current.state, action, { rng, now });
     if (!result.ok) return result;
-    const writes = diffRoomState(code, current.state, result.state);
+    const diff = diffRoomState(code, current.state, result.state);
     if (!current.isHost) {
       const mine = playerEntryPath(code, 'players', myId);
-      const outside = Object.keys(writes).find((p) => !isWithin(p, mine));
+      const outside = Object.keys(diff).find((p) => !isWithin(p, mine));
       if (outside !== undefined) return fail('forbidden-write', 'A player can only change their own record.');
     }
+    const writes = withActivity(diff, current.isHost);
     if (Object.keys(writes).length > 0) {
       try {
         await backend.update(writes);

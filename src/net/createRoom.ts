@@ -7,7 +7,8 @@ import { newRoomState, type PlayerId } from '@/game';
 import { encodeDeck, encodeMeta } from './roomData';
 import type { RoomBackend } from './RoomBackend';
 import { ROOM_CODE_PATTERN, newRoomCode } from './roomCode';
-import { sectionPath } from './paths';
+import { metaLastActivePath, sectionPath } from './paths';
+import { SERVER_TIMESTAMP } from './tree';
 
 /** How many codes `createRoom` tries before giving up. */
 export const CREATE_ROOM_ATTEMPTS = 5;
@@ -34,7 +35,9 @@ export interface CreateRoomOptions {
  * Tries up to `CREATE_ROOM_ATTEMPTS` (5) random codes; each is claimed with the
  * atomic `claimRoom` (create-if-absent of `rooms/{code}/meta`, holding the
  * initial meta from `newRoomState`). After a successful claim, the rest of the
- * initial room (the deck configuration) is written in one update.
+ * initial room (the deck configuration) and the first `meta/lastActive` stamp
+ * (a server timestamp, kept out of the claim so its transaction holds plain
+ * values only) are written in one update.
  *
  * @throws RoomCodeUnavailableError when all 5 codes were taken; Error for an
  *   invalid host id or a generator that returns an invalid code.
@@ -50,7 +53,10 @@ export async function createRoom(backend: RoomBackend, hostId: PlayerId, opts: C
     const code = newCode();
     if (!ROOM_CODE_PATTERN.test(code)) throw new Error(`Generated room code "${code}" is invalid.`);
     if (await backend.claimRoom(code, meta)) {
-      await backend.update({ [sectionPath(code, 'deck')]: encodeDeck(initial.state.deck) });
+      await backend.update({
+        [sectionPath(code, 'deck')]: encodeDeck(initial.state.deck),
+        [metaLastActivePath(code)]: SERVER_TIMESTAMP,
+      });
       return code;
     }
   }

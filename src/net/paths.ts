@@ -6,9 +6,9 @@
  * Layout (`design/companion-architecture.md`, "Data layout", plus `spares` and `witch`):
  *
  * ```
- * rooms/{code}/meta            host writes; everyone in the room reads
+ * rooms/{code}/meta            host writes; everyone in the room reads (+ lastActive stamp)
  * rooms/{code}/deck            host writes; everyone reads
- * rooms/{code}/players/{id}    that player writes name/ready/connected; host writes all
+ * rooms/{code}/players/{id}    that player writes name/ready/connected/lastSeen; host writes all
  * rooms/{code}/cards/{id}      { role }: that player and the host read; host writes
  * rooms/{code}/spares          host only (Thief leftovers)
  * rooms/{code}/sheriff         host writes; everyone reads
@@ -41,6 +41,31 @@ export type PlayerField = (typeof PLAYER_FIELDS)[number];
 export const META_FIELDS = ['hostId', 'hostMode', 'status', 'sheriffOn', 'createdAt'] as const;
 /** One field of `meta`. */
 export type MetaField = (typeof META_FIELDS)[number];
+
+/**
+ * Activity stamps (ms since the epoch, written as `SERVER_TIMESTAMP`) that the
+ * room garbage collector (`scripts/gc`) reads. They live beside the game data
+ * but are not part of `RoomState`: the rules core never sees them, and
+ * `diffRoomState` never writes or deletes them.
+ *
+ * - `meta/lastActive`: stamped at creation and with every write the host's
+ *   dispatch makes.
+ * - `players/{id}/lastSeen`: stamped when that player connects or writes its
+ *   own record, and by its presence onDisconnect.
+ */
+export const META_ACTIVITY_FIELD = 'lastActive';
+/** See `META_ACTIVITY_FIELD`. */
+export const PLAYER_ACTIVITY_FIELD = 'lastSeen';
+
+/** `rooms/{code}/meta/lastActive` */
+export function metaLastActivePath(code: string): string {
+  return `${sectionPath(code, 'meta')}/${META_ACTIVITY_FIELD}`;
+}
+
+/** `rooms/{code}/players/{id}/lastSeen` */
+export function playerLastSeenPath(code: string, id: string): string {
+  return `${playerEntryPath(code, 'players', id)}/${PLAYER_ACTIVITY_FIELD}`;
+}
 
 function checkCode(code: string): void {
   if (typeof code !== 'string' || !ROOM_CODE_PATTERN.test(code)) {

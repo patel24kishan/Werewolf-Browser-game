@@ -1,10 +1,13 @@
 'use client';
 /**
  * `useRoom(code)`: signs in once, opens the room through `src/net`, exposes its
- * live view with `useSyncExternalStore`, and closes it on unmount.
+ * live view with `useSyncExternalStore`, and closes it on unmount. Once the
+ * loaded room turns out not to exist (ended, deleted or never there), it
+ * clears what this device stored for it (`forgetRoom`).
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { BackendNotConfiguredError, getBackend, isRoomCode, openRoom, type Room, type RoomView } from '@/net';
+import { forgetRoom } from './roomStorage';
 
 export const NOT_CONFIGURED_MESSAGE = "This copy of the app isn't connected to a game server yet.";
 
@@ -54,6 +57,11 @@ export function useRoom(code: string | null): UseRoomResult {
   const subscribe = useCallback((onChange: () => void) => (room ? room.subscribe(onChange) : () => undefined), [room]);
   const getSnapshot = useCallback(() => (room ? room.getView() : null), [room]);
   const view = useSyncExternalStore(subscribe, getSnapshot, () => null);
+
+  const gone = view !== null && view.loaded && !view.exists ? view.code : null;
+  useEffect(() => {
+    if (gone !== null) forgetRoom(gone);
+  }, [gone]);
 
   return { room, view, error };
 }

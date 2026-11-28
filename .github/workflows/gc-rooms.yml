@@ -1,0 +1,54 @@
+# Room garbage collector (E3). Deletes rooms idle for over 12 hours and
+# anonymous guest accounts unseen for 30 days that are in no live room.
+# Never touches /stats. Setup and details: scripts/gc/README.md.
+name: Clean up idle rooms
+
+on:
+  schedule:
+    - cron: '17 * * * *' # hourly, off the top of the hour
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run: only log what would be deleted'
+        type: boolean
+        default: true
+
+# Least privilege: the job only reads the repository. The Firebase key reaches
+# the one step that needs it, as an environment variable.
+permissions:
+  contents: read
+
+concurrency:
+  group: gc-rooms
+  cancel-in-progress: false
+
+jobs:
+  gc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      # Only the Admin SDK, into scripts/gc/node_modules (not the app's
+      # dependencies, and nothing is saved). No install scripts run, and no
+      # secret is in the environment of this step.
+      - name: Install firebase-admin
+        run: npm install --prefix scripts/gc --no-save --no-package-lock --ignore-scripts --no-audit --no-fund firebase-admin@13
+
+      - name: Delete idle rooms and stale guests
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_DATABASE_URL: ${{ secrets.FIREBASE_DATABASE_URL }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            node scripts/gc/run.mjs --dry-run
+          else
+            node scripts/gc/run.mjs
+          fi

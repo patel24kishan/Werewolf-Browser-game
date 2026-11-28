@@ -86,7 +86,10 @@ function listItems(value: unknown): unknown[] {
 // Parsing (backend → RoomState)
 // ---------------------------------------------------------------------------
 
-/** `meta`, or null when missing or unusable (no valid hostId or status). */
+/**
+ * `meta`, or null when missing or unusable (no valid hostId or status). Other
+ * stored fields (such as the `lastActive` stamp) are ignored, never rejected.
+ */
 export function parseMeta(raw: unknown): RoomMeta | null {
   const obj = asObject(raw);
   if (!obj) return null;
@@ -127,7 +130,7 @@ export function parseDeck(raw: unknown): DeckConfig {
   return { playerCount, specialRoles: specials.ok ? specials.roles : [], werewolves };
 }
 
-/** One `players/{id}` record, or null when it has no valid name. */
+/** One `players/{id}` record, or null when it has no valid name. A `lastSeen` stamp (or any other extra field) is ignored. */
 export function parsePlayer(raw: unknown): PlayerRecord | null {
   const obj = asObject(raw);
   if (!obj) return null;
@@ -260,7 +263,11 @@ export function buildRoomState(raw: RawRoom): RoomState | null {
 // Encoding and diffing (RoomState → backend writes)
 // ---------------------------------------------------------------------------
 
-/** The stored form of `meta`. */
+/**
+ * The stored form of `meta` (the game fields only). Used only to create a
+ * room; later changes go out field by field (`diffRoomState`), so the
+ * `meta/lastActive` activity stamp is never overwritten or dropped.
+ */
 export function encodeMeta(meta: RoomMeta): Record<string, unknown> {
   return {
     hostId: meta.hostId,
@@ -304,6 +311,11 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
  * record when added, `null` when removed), `cards/{id}`, whole `spares`,
  * `sheriff`, `night/locked`, `night/killed/{id}`, `events/{id}`, whole `witch`
  * (`null` once both potions are unused again).
+ *
+ * The activity stamps (`meta/lastActive`, `players/{id}/lastSeen`) are not in
+ * `RoomState`, so they are never written or deleted here: field-level writes
+ * leave them alone, and only a removed player's whole record (stamp included)
+ * is deleted. The room service adds fresh stamps on top (`room.ts`).
  */
 export function diffRoomState(code: string, before: RoomState, after: RoomState): Record<string, unknown> {
   const writes: Record<string, unknown> = {};

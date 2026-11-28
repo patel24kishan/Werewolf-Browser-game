@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { CREATE_ROOM_ATTEMPTS, RoomCodeUnavailableError, createRoom, type RoomBackend } from '@/net';
+import { CREATE_ROOM_ATTEMPTS, RoomCodeUnavailableError, SERVER_TIMESTAMP, createRoom, type RoomBackend } from '@/net';
 import { TabPool } from '../../helpers/net';
 
 const NOW = 1_700_000_000_000;
@@ -35,14 +35,16 @@ afterEach(async () => {
 });
 
 describe('createRoom', () => {
-  it('claims a code with the initial meta, then writes the deck', async () => {
+  it('claims a code with the initial meta, then writes the deck and the first lastActive stamp', async () => {
     const { backend, claims, updates } = scriptedBackend([true]);
     const code = await createRoom(backend, 'host', { now: () => NOW, newCode: codes('K7QX') });
     expect(code).toBe('K7QX');
     expect(claims).toEqual([
       { code: 'K7QX', meta: { hostId: 'host', hostMode: 'moderating', status: 'lobby', sheriffOn: true, createdAt: NOW } },
     ]);
-    expect(updates).toEqual([{ 'rooms/K7QX/deck': { playerCount: 8, specialRoles: [], werewolves: 2 } }]);
+    expect(updates).toEqual([
+      { 'rooms/K7QX/deck': { playerCount: 8, specialRoles: [], werewolves: 2 }, 'rooms/K7QX/meta/lastActive': SERVER_TIMESTAMP },
+    ]);
   });
 
   it('retries a taken code with a new one', async () => {
@@ -69,13 +71,13 @@ describe('createRoom', () => {
   });
 
   it('skips a code already taken in the memory backend', async () => {
-    const db = pool.open('a');
+    const db = pool.open('a', { now: () => NOW + 5 }); // the memory backend's 'server' clock
     await db.claimRoom('AAAA', { hostId: 'someone', status: 'lobby' });
     const code = await createRoom(db, 'host', { now: () => NOW, newCode: codes('AAAA', 'BBBB') });
     expect(code).toBe('BBBB');
     expect(await db.read('rooms/AAAA/meta/hostId')).toBe('someone');
     expect(await db.read('rooms/BBBB')).toEqual({
-      meta: { hostId: 'host', hostMode: 'moderating', status: 'lobby', sheriffOn: true, createdAt: NOW },
+      meta: { hostId: 'host', hostMode: 'moderating', status: 'lobby', sheriffOn: true, createdAt: NOW, lastActive: NOW + 5 },
       deck: { playerCount: 8, werewolves: 2 }, // empty specialRoles is not stored
     });
   });

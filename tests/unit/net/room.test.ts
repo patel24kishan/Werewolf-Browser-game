@@ -1,16 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { HOST_ONLY_SECTIONS, MemoryBackend, createRoom, openRoom, type Room, type RoomView } from '@/net';
-import { RecordingBackend, idGen, waitFor } from '../../helpers/net';
+import { HOST_ONLY_SECTIONS, MemoryBackend, SERVER_TIMESTAMP, createRoom, openRoom, type Room, type RoomView } from '@/net';
+import { RecordingBackend, TabPool, idGen, waitFor } from '../../helpers/net';
 import { seededRng } from '../game/helpers';
 
 const NOW = 1_700_000_000_000;
+/** The memory backend's 'server' clock (resolves SERVER_TIMESTAMP); deliberately not the client clock. */
+const SERVER_NOW = NOW + 42_000;
+let serverClock = SERVER_NOW;
 const PLAYERS = ['p1', 'p2', 'p3', 'p4', 'p5'];
 
 let db: MemoryBackend;
 let rooms: Room[];
 
 beforeEach(() => {
-  db = new MemoryBackend({ createChannel: () => null, newId: idGen('db'), storage: null });
+  serverClock = SERVER_NOW;
+  db = new MemoryBackend({ createChannel: () => null, newId: idGen('db'), storage: null, now: () => serverClock });
   rooms = [];
 });
 afterEach(async () => {
@@ -60,6 +64,12 @@ async function readyLobby(specialRoles: Array<'thief' | 'witch'> = ['thief']) {
   return { code, host, hostRoom, players };
 }
 
+/** Waits until presence has stamped `lastSeen` for `id` (it runs in the background after joining). */
+function presenceStamped(rec: RecordingBackend, id: string): Promise<boolean> {
+  const path = `rooms/K7QX/players/${id}/lastSeen`;
+  return waitFor(() => rec.updates.some((u) => Object.keys(u).length === 1 && path in u), 2000, `${id} presence stamp`);
+}
+
 describe('room service', () => {
   it('validates the code and id when opening', () => {
     expect(() => openRoom(db, 'k7qx', 'me')).toThrow(/room code/);
@@ -81,9 +91,11 @@ describe('room service', () => {
     const writes = host.rec.updates[host.rec.updates.length - 1];
     expect(Object.keys(writes).sort()).toEqual([
       ...PLAYERS.map((id) => `rooms/K7QX/cards/${id}`),
+      'rooms/K7QX/meta/lastActive',
       'rooms/K7QX/meta/status',
       'rooms/K7QX/spares',
     ]);
+    expect(writes['rooms/K7QX/meta/lastActive']).toBe(SERVER_TIMESTAMP);
     expect(await db.read('rooms/K7QX/meta/status')).toBe('dealt');
     expect(hostRoom.getView().state?.cards).toEqual(state.cards);
   });
@@ -104,6 +116,7 @@ describe('room service', () => {
       'rooms/K7QX/meta/status': 'day',
       'rooms/K7QX/players/p2/alive': false,
       'rooms/K7QX/events/p2': { killedAt: NOW },
+      'rooms/K7QX/meta/lastActive': SERVER_TIMESTAMP,
     });
     const victim = players.get('p2')!.room;
     await until(victim, (v) => v.state?.events.p2?.killedAt === NOW, 'victim event');
@@ -131,7 +144,9 @@ describe('room service', () => {
     await ok(hostRoom, { type: 'deal' });
     const before = host.rec.updates.length;
     await ok(hostRoom, { type: 'setPotionUsed', potion: 'poison', used: true });
-    expect(host.rec.updates.slice(before)).toEqual([{ 'rooms/K7QX/witch': { healUsed: false, poisonUsed: true } }]);
+    expect(host.rec.updates.slice(before)).toEqual([
+      { 'rooms/K7QX/witch': { healUsed: false, poisonUsed: true }, 'rooms/K7QX/meta/lastActive': SERVER_TIMESTAMP },
+    ]);
     await until(hostRoom, (v) => v.state?.witch.poisonUsed === true, 'host sees poison used');
     for (const [id, { room, rec }] of players) {
       const view = await until(room, (v) => v.state?.meta.status === 'dealt', `${id} dealt`);
@@ -147,9 +162,12 @@ describe('room service', () => {
   it('lets a player write only its own record', async () => {
     const { players } = await readyLobby();
     const { room, rec } = players.get('p3')!;
+    await presenceStamped(rec, 'p3');
     const before = rec.updates.length;
     await ok(room, { type: 'setReady', ready: false });
-    expect(rec.updates.slice(before)).toEqual([{ 'rooms/K7QX/players/p3/ready': false }]);
+    expect(rec.updates.slice(before)).toEqual([
+      { 'rooms/K7QX/players/p3/ready': false, 'rooms/K7QX/players/p3/lastSeen': SERVER_TIMESTAMP },
+    ]);
 
     for (const action of [{ type: 'deal' }, { type: 'removePlayer', playerId: 'p1' }] as const) {
       expect(await room.dispatch(action)).toMatchObject({ ok: false, error: { code: 'not-host' } });
@@ -229,5 +247,93 @@ describe('room service', () => {
     ]);
     expect(results.map((r) => (r.ok ? 'ok' : r.error.code))).toEqual(['ok', 'ok', 'wrong-status']);
     expect(host.rec.updates.length - before).toBe(2);
+  });
+});
+
+describe('room service: activity stamps for the garbage collector', () => {
+  it('stamps meta/lastActive with the server clock on every host write, and only on host writes', async () => {
+    const { hostRoom, host, players } = await readyLobby();
+    expect(await db.read('rooms/K7QX/meta/lastActive')).toBe(SERVER_NOW);
+    serverClock = SERVER_NOW + 1000;
+    const before = host.rec.updates.length;
+    await ok(hostRoom, { type: 'deal' });
+    expect(host.rec.updates[before]['rooms/K7QX/meta/lastActive']).toBe(SERVER_TIMESTAMP);
+    expect(await db.read('rooms/K7QX/meta/lastActive')).toBe(SERVER_NOW + 1000);
+    for (const { rec } of players.values()) {
+      for (const writes of rec.updates) expect(Object.keys(writes).some((p) => p.includes('/meta/'))).toBe(false);
+    }
+  });
+
+  it('leaves a host no-op unwritten: no stamp without a change', async () => {
+    const { hostRoom, host } = await readyLobby();
+    const before = host.rec.updates.length;
+    await ok(hostRoom, { type: 'setHostMode', hostMode: hostRoom.getView().state!.meta.hostMode });
+    expect(host.rec.updates.length).toBe(before);
+  });
+
+  it('stamps lastSeen inside a new player record and beside later field writes', async () => {
+    const { players } = await readyLobby();
+    const { rec } = players.get('p1')!;
+    const join = rec.updates.find((u) => 'rooms/K7QX/players/p1' in u)!;
+    expect(join['rooms/K7QX/players/p1']).toEqual({
+      name: 'Name-p1',
+      ready: false,
+      connected: true,
+      alive: true,
+      lastSeen: SERVER_TIMESTAMP,
+    });
+    const readyWrite = rec.updates.find((u) => u['rooms/K7QX/players/p1/ready'] === true);
+    expect(readyWrite).toEqual({ 'rooms/K7QX/players/p1/ready': true, 'rooms/K7QX/players/p1/lastSeen': SERVER_TIMESTAMP });
+    expect(await db.read('rooms/K7QX/players/p1/lastSeen')).toBe(SERVER_NOW);
+  });
+
+  it('stamps lastSeen when presence registers, and queues a lastSeen write for the disconnect', async () => {
+    const { players } = await readyLobby();
+    const { rec } = players.get('p4')!;
+    await presenceStamped(rec, 'p4');
+    expect(rec.disconnects).toEqual([
+      { path: 'rooms/K7QX/players/p4/connected', value: false },
+      { path: 'rooms/K7QX/players/p4/lastSeen', value: SERVER_TIMESTAMP },
+    ]);
+  });
+
+  it('keeps the stamps through game writes and still parses the room', async () => {
+    const { hostRoom, players } = await readyLobby();
+    await ok(hostRoom, { type: 'deal' });
+    await ok(players.get('p2')!.room, { type: 'setConnected', connected: false });
+    const stored = (await db.read('rooms/K7QX')) as {
+      meta: Record<string, unknown>;
+      players: Record<string, Record<string, unknown>>;
+    };
+    expect(typeof stored.meta.lastActive).toBe('number');
+    for (const id of PLAYERS) expect(typeof stored.players[id].lastSeen).toBe('number');
+    const view = await until(hostRoom, (v) => v.state?.meta.status === 'dealt');
+    expect(Object.keys(view.state!.meta).sort()).toEqual(['createdAt', 'hostId', 'hostMode', 'sheriffOn', 'status']);
+    expect(Object.keys(view.state!.players.p2).sort()).toEqual(['alive', 'connected', 'name', 'ready']);
+  });
+
+  it('writes the disconnect lastSeen with the server clock when the phone goes away', async () => {
+    const pool = new TabPool();
+    let clock = SERVER_NOW;
+    try {
+      const hostTab = pool.open('h', { now: () => clock });
+      await hostTab.whenReady();
+      const phone = pool.open('p', { now: () => clock });
+      await phone.whenReady();
+      const code = await createRoom(hostTab, 'host', { now: () => NOW, newCode: () => 'K7QX' });
+      const rec = new RecordingBackend(phone);
+      const room = openRoom(rec, code, 'p9', { now: () => NOW });
+      await until(room, (v) => v.exists, 'room replicated to the phone tab');
+      expect(await room.dispatch({ type: 'join', name: 'Nine' })).toMatchObject({ ok: true });
+      await presenceStamped(rec, 'p9'); // sent after both disconnect writes are registered
+      await waitFor(async () => (await hostTab.read('rooms/K7QX/players/p9/lastSeen')) === SERVER_NOW, 2000, 'stamp');
+      room.close();
+      clock = SERVER_NOW + 60_000;
+      await phone.close();
+      await waitFor(async () => (await hostTab.read('rooms/K7QX/players/p9/connected')) === false, 2000, 'disconnect');
+      expect(await hostTab.read('rooms/K7QX/players/p9/lastSeen')).toBe(SERVER_NOW + 60_000);
+    } finally {
+      await pool.closeAll();
+    }
   });
 });

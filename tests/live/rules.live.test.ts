@@ -13,7 +13,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { BackendError, FirebaseBackend, createRoom, newRoomCode, type FirebaseConfig } from '@/net';
+import { BackendError, FirebaseBackend, SERVER_TIMESTAMP, createRoom, newRoomCode, type FirebaseConfig } from '@/net';
 
 function liveConfig(): FirebaseConfig | null {
   const config = {
@@ -204,6 +204,31 @@ describe.skipIf(!config)('database.rules.json on the live project', () => {
     await expectDenied('late join', () =>
       late.update({ [p(`players/${lateId}`)]: { name: 'Late', ready: false, connected: true, alive: true } }),
     );
+  });
+
+  it('accepts activity stamps as server times, and rejects future or non-number ones', async () => {
+    const SERVER_TIME = SERVER_TIMESTAMP;
+    const future = Date.now() + 24 * 60 * 60 * 1000;
+    // The host stamps meta/lastActive; the player stamps its own lastSeen (also queued on disconnect).
+    await host.update({ [p('meta/lastActive')]: SERVER_TIME });
+    expect(typeof (await host.read(p('meta/lastActive')))).toBe('number');
+    await player.update({ [p(`players/${playerId}/lastSeen`)]: SERVER_TIME });
+    expect(typeof (await player.read(p(`players/${playerId}/lastSeen`)))).toBe('number');
+    const handle = await player.onDisconnect(p(`players/${playerId}/lastSeen`), SERVER_TIME);
+    await handle.cancel();
+    await host.update({ [p(`players/${OTHER}/lastSeen`)]: SERVER_TIME });
+    // Bounded and number-only: nobody can keep a room alive by future-dating it.
+    await expectDenied('future lastActive', () => host.update({ [p('meta/lastActive')]: future }));
+    await expectDenied('string lastActive', () => host.update({ [p('meta/lastActive')]: 'soon' }));
+    await expectDenied('future lastSeen', () => player.update({ [p(`players/${playerId}/lastSeen`)]: future }));
+    await expectDenied('boolean lastSeen', () => player.update({ [p(`players/${playerId}/lastSeen`)]: true }));
+    // Players never write meta, stamps included, and never stamp someone else.
+    await expectDenied('player writing meta/lastActive', () => player.update({ [p('meta/lastActive')]: SERVER_TIME }));
+    await expectDenied("stamping another player's lastSeen", () =>
+      player.update({ [p(`players/${OTHER}/lastSeen`)]: SERVER_TIME }),
+    );
+    // A stamp alone cannot create a player record (or bring back a deleted room).
+    await expectDenied('lastSeen-only record', () => late.update({ [p(`players/${lateId}/lastSeen`)]: SERVER_TIME }));
   });
 
   it('rejects malformed host writes and unknown sections', async () => {

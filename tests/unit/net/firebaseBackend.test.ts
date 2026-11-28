@@ -57,6 +57,8 @@ const sdk = vi.hoisted(() => {
     update: vi.fn(async () => undefined),
     set: vi.fn(async () => undefined),
     increment: vi.fn((delta: number) => ({ '.sv': { increment: delta } })),
+    // A marker distinct from SERVER_TIMESTAMP, to prove the SDK's own server value is sent.
+    serverTimestamp: vi.fn(() => ({ sdkServerValue: 'timestamp' })),
     remove: vi.fn(async () => undefined),
     runTransaction: vi.fn(async (r: { path: string }, fn: (current: unknown) => unknown) => {
       if (!state.transaction) throw new Error('no transaction behaviour set');
@@ -87,13 +89,14 @@ vi.mock('firebase/database', () => ({
   update: sdk.update,
   set: sdk.set,
   increment: sdk.increment,
+  serverTimestamp: sdk.serverTimestamp,
   remove: sdk.remove,
   runTransaction: sdk.runTransaction,
   onDisconnect: sdk.onDisconnect,
   goOffline: sdk.goOffline,
 }));
 
-import { BackendError, BackendNotConfiguredError, FirebaseBackend, type FirebaseConfig } from '@/net';
+import { BackendError, BackendNotConfiguredError, FirebaseBackend, SERVER_TIMESTAMP, type FirebaseConfig } from '@/net';
 
 const CONFIG: FirebaseConfig = {
   apiKey: 'test-api-key',
@@ -296,6 +299,23 @@ describe('FirebaseBackend reads and writes', () => {
     expect(Object.getPrototypeOf(payload['rooms/K7QX/cards/p1'])).toBe(Object.prototype);
   });
 
+  it('update() sends SERVER_TIMESTAMP (or a plain copy of it) as the SDK serverTimestamp()', async () => {
+    const backend = new FirebaseBackend(CONFIG);
+    await backend.update({
+      'rooms/K7QX/meta/lastActive': SERVER_TIMESTAMP,
+      'rooms/K7QX/players/p1': { name: 'Pat', lastSeen: { '.sv': 'timestamp' } },
+    });
+    expect(sdk.update).toHaveBeenCalledWith(
+      { path: '' },
+      {
+        'rooms/K7QX/meta/lastActive': { sdkServerValue: 'timestamp' },
+        'rooms/K7QX/players/p1': { name: 'Pat', lastSeen: { sdkServerValue: 'timestamp' } },
+      },
+    );
+    // Any other '.sv' value is still an unsafe key and is rejected before the network.
+    expect(await errorCode(backend.update({ 'rooms/K7QX/meta/lastActive': { '.sv': 'other' } }))).toBe('invalid-value');
+  });
+
   it('update() with no writes does nothing', async () => {
     await new FirebaseBackend(CONFIG).update({});
     expect(sdk.update).not.toHaveBeenCalled();
@@ -383,6 +403,13 @@ describe('FirebaseBackend.onDisconnect', () => {
     expect(sdk.odSet).toHaveBeenCalledWith(false);
     await handle.cancel();
     expect(sdk.odCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends SERVER_TIMESTAMP as the SDK serverTimestamp(), so lastSeen is stamped when the phone goes away', async () => {
+    const backend = new FirebaseBackend(CONFIG);
+    await backend.onDisconnect('rooms/K7QX/players/p1/lastSeen', SERVER_TIMESTAMP);
+    expect(sdk.onDisconnect).toHaveBeenCalledWith({ path: 'rooms/K7QX/players/p1/lastSeen' });
+    expect(sdk.odSet).toHaveBeenCalledWith({ sdkServerValue: 'timestamp' });
   });
 
   it('rejects an unstorable value and wraps a registration failure', async () => {

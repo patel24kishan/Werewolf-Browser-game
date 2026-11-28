@@ -23,6 +23,9 @@
           "createdAt": {
             ".validate": "newData.isNumber()"
           },
+          "lastActive": {
+            ".validate": "newData.isNumber() && newData.val() <= now + 300000"
+          },
           "$other": {
             ".validate": false
           }
@@ -61,6 +64,9 @@
             },
             "alive": {
               ".validate": "newData.isBoolean() && ((auth != null && auth.uid === root.child('rooms/' + $code + '/meta/hostId').val()) || data.val() === newData.val() || (!data.exists() && newData.val() === true))"
+            },
+            "lastSeen": {
+              ".validate": "newData.isNumber() && newData.val() <= now + 300000"
             },
             "$other": {
               ".validate": false

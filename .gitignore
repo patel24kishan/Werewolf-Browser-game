@@ -140,6 +140,9 @@ node_modules/
 *.key
 credentials.json
 secrets.json
+# Firebase service-account keys (the room garbage collector's key lives only in a GitHub secret)
+*-firebase-adminsdk-*.json
+service-account*.json
 
 # === Large Binary Assets (use Git LFS instead) ===
 # Uncomment and configure with Git LFS for your project:
@@ -183,7 +186,11 @@ references/
 # Framework updates come from the "template" remote (see UPGRADING.md).
 # ---------------------------------------------------------------------------
 /.claude/
-/.github/
+/.github/*
+# ...except the room garbage collector's workflow (E3), which GitHub must see in the repo.
+!/.github/workflows/
+/.github/workflows/*
+!/.github/workflows/gc-rooms.yml
 /.worktreeinclude
 /CHANGELOG.md
 /CLAUDE.md

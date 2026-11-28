@@ -1,6 +1,8 @@
 import type { RoomState } from '@/game';
 
-const key = (code: string) => `sheriff-step:${code}`;
+/** sessionStorage key of the Sheriff-step flag for room `code` (cleared with the room by `forgetRoom`, src/ui/roomStorage.ts). */
+export const sheriffStepKey = (code: string) => `sheriff-step:${code}`;
+const key = sheriffStepKey;
 
 /** True once the host has tapped Assign or Skip for this room's current game. No roles are stored. */
 export function readStepDone(code: string): boolean {

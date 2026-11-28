@@ -37,6 +37,7 @@ import {
   ref,
   remove as fbRemove,
   runTransaction,
+  serverTimestamp,
   set as fbSet,
   update as fbUpdate,
   type Database,
@@ -46,7 +47,7 @@ import { BackendError } from './errors';
 import type { DisconnectHandle, RoomBackend, Unsubscribe } from './RoomBackend';
 import { ROOM_CODE_PATTERN } from './roomCode';
 import { VISITS_PATH, parseVisitCount, type VisitCounter } from './stats';
-import { isObjectNode, normalizeWrites, parsePath, sanitizeValue, type JsonValue } from './tree';
+import { isObjectNode, isServerTimestamp, normalizeWrites, parsePath, sanitizeValue, type JsonValue } from './tree';
 
 /** The Firebase web-app settings the backend needs (all public client config, not secrets). */
 export interface FirebaseConfig {
@@ -77,8 +78,13 @@ interface Services {
   readonly db: Database;
 }
 
-/** Converts a sanitized (null-prototype, frozen) value into plain JSON for the SDK. */
+/**
+ * Converts a sanitized (null-prototype, frozen) value into plain JSON for the
+ * SDK. `SERVER_TIMESTAMP` becomes the SDK's own `serverTimestamp()`, so the
+ * database fills in its clock (also for onDisconnect writes, when they fire).
+ */
 function toPlain(value: JsonValue): unknown {
+  if (isServerTimestamp(value)) return serverTimestamp();
   if (value === null || typeof value !== 'object') return value;
   if (Array.isArray(value)) return value.map(toPlain);
   const out: Record<string, unknown> = {};

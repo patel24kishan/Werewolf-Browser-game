@@ -68,6 +68,7 @@ import {
   normalizeWrites,
   parsePath,
   pathsOverlap,
+  resolveServerTimestamps,
   sanitizeValue,
   setAt,
   type JsonObject,
@@ -115,6 +116,11 @@ export interface MemoryBackendOptions {
   readonly settleMs?: number;
   /** How long a follower waits for its write to be committed, in ms. Default 10000. */
   readonly requestTimeoutMs?: number;
+  /**
+   * The "server" clock (ms since the epoch) the leader uses to resolve
+   * `SERVER_TIMESTAMP` when it applies a write. Default `Date.now`.
+   */
+  readonly now?: () => number;
 }
 
 /** sessionStorage key for the per-tab guest id. */
@@ -383,6 +389,7 @@ export class MemoryBackend implements RoomBackend, VisitCounter {
   private readonly storage: StorageLike | null;
   private readonly settleMs: number;
   private readonly requestTimeoutMs: number;
+  private readonly now: () => number;
   private guestId: string | null;
 
   private role: Role = 'starting';
@@ -408,6 +415,7 @@ export class MemoryBackend implements RoomBackend, VisitCounter {
     this.storage = options.storage === undefined ? defaultStorage() : options.storage;
     this.settleMs = options.settleMs ?? 50;
     this.requestTimeoutMs = options.requestTimeoutMs ?? 10_000;
+    this.now = options.now ?? Date.now;
     this.guestId = options.guestId ?? null;
     if (this.guestId !== null && !isSafeId(this.guestId)) throw new BackendError('rejected', 'guestId must be a safe id.');
     this.instanceId = this.makeId();
@@ -727,6 +735,13 @@ export class MemoryBackend implements RoomBackend, VisitCounter {
         od = { owner, op: 'clear' };
         break;
       }
+    }
+    if (writes.length > 0) {
+      // Like a server: SERVER_TIMESTAMP becomes the leader's clock when the write
+      // is applied (for an onDisconnect write: when it fires), so every replica
+      // stores the same number.
+      const at = this.now();
+      writes = writes.map(([path, value]) => [path, resolveServerTimestamps(value, at)]);
     }
     const commit: Commit = { epoch: r.epoch, seq: r.seq + 1, reqId, requester: owner, writes, od, result };
     this.applyCommit(commit);

@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import type { RoomState } from '@/game';
 import type { Room } from '@/net';
+import { forgetRoom } from '@/ui/roomStorage';
 import { GameOver } from './GameOver';
 import { hostOwnName, nextHostCandidates } from './candidates';
 
@@ -28,7 +29,10 @@ export function GameOverHost({ room, state, onEnded }: { room: Room; state: Room
     setError(null);
     try {
       const result = await room.deleteRoom();
-      if (result.ok) onEnded();
+      if (result.ok) {
+        forgetRoom(room.code); // the room is gone: drop what this phone kept for it
+        onEnded();
+      }
       else setError("Couldn't end the session. Try again.");
     } finally {
       setBusy(false);

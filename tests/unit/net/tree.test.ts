@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { BackendError } from '@/net';
-import { EMPTY_ROOT, canonicalJson, getAt, normalizeWrites, parsePath, sanitizeValue, setAt } from '@/net/tree';
+import {
+  EMPTY_ROOT,
+  SERVER_TIMESTAMP,
+  canonicalJson,
+  getAt,
+  isServerTimestamp,
+  normalizeWrites,
+  parsePath,
+  resolveServerTimestamps,
+  sanitizeValue,
+  setAt,
+} from '@/net/tree';
 import { nightKilledPath, playerEntryPath, playerFieldPath, roomRoot, sectionPath } from '@/net/paths';
 
 function codeOf(fn: () => unknown): string | null {
@@ -81,5 +92,34 @@ describe('values', () => {
     expect(codeOf(() => normalizeWrites({ 'a/b': 1, a: 2 }))).toBe('invalid-path');
     expect(codeOf(() => normalizeWrites({ 'a/b': 1, 'a/b/c': 2 }))).toBe('invalid-path');
     expect(normalizeWrites({ 'a/b': 1, 'a/bc': 2 })).toHaveLength(2);
+  });
+});
+
+describe('SERVER_TIMESTAMP', () => {
+  it('passes sanitizing as the shared sentinel, also when given as a plain copy', () => {
+    expect(sanitizeValue(SERVER_TIMESTAMP)).toBe(SERVER_TIMESTAMP);
+    expect(sanitizeValue({ '.sv': 'timestamp' })).toBe(SERVER_TIMESTAMP);
+    expect((sanitizeValue({ a: { '.sv': 'timestamp' } }) as Record<string, unknown>).a).toBe(SERVER_TIMESTAMP);
+    expect(normalizeWrites({ 'rooms/K7QX/meta/lastActive': { '.sv': 'timestamp' } })[0].value).toBe(SERVER_TIMESTAMP);
+  });
+
+  it('rejects look-alikes: other server values, extra keys, class instances', () => {
+    expect(codeOf(() => sanitizeValue({ '.sv': 'increment' }))).toBe('invalid-value');
+    expect(codeOf(() => sanitizeValue({ '.sv': 'timestamp', x: 1 }))).toBe('invalid-value');
+    expect(codeOf(() => sanitizeValue({ '.sv': { increment: 1 } }))).toBe('invalid-value');
+    class Fake {
+      '.sv' = 'timestamp';
+    }
+    expect(isServerTimestamp(new Fake())).toBe(false);
+    expect(isServerTimestamp(null)).toBe(false);
+    expect(isServerTimestamp(['timestamp'])).toBe(false);
+  });
+
+  it('resolves every sentinel to the given time and leaves other values alone', () => {
+    const value = sanitizeValue({ a: SERVER_TIMESTAMP, b: { c: SERVER_TIMESTAMP, d: 'x' }, e: [1, 2] });
+    expect(resolveServerTimestamps(value, 42)).toEqual({ a: 42, b: { c: 42, d: 'x' }, e: [1, 2] });
+    const plain = sanitizeValue({ a: 1 });
+    expect(resolveServerTimestamps(plain, 42)).toBe(plain);
+    expect(resolveServerTimestamps(SERVER_TIMESTAMP, 42)).toBe(42);
   });
 });
