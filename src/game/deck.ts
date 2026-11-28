@@ -9,11 +9,13 @@ import {
   DEALT_ROLE_IDS,
   MAX_PLAYERS,
   MIN_PLAYERS,
+  MIN_WEREWOLVES,
   SPECIAL_ROLE_IDS,
   THIEF_EXTRA_VILLAGERS,
   getCardMix,
   isDealtRoleId,
   isSpecialRoleId,
+  maxWerewolves,
 } from './rules';
 import type {
   BuildDeckResult,
@@ -23,6 +25,7 @@ import type {
   PlayerId,
   RoleId,
   SpecialRoleId,
+  WerewolfRange,
 } from './types';
 
 /**
@@ -49,9 +52,32 @@ export function normalizeSpecialRoles(
 }
 
 /**
+ * The Werewolf counts the host may choose for `playerCount` players with
+ * `specialCount` special roles, or undefined for an unsupported player count.
+ *
+ * - At least `MIN_WEREWOLVES` (1).
+ * - Fewer Werewolves than everyone else: at most floor((playerCount - 1) / 2).
+ * - Room for the Seer and every special role among the dealt cards, so the base
+ *   Simple Villagers never go below zero. The Thief's two extra Villagers are
+ *   added on top and do not make room for more Werewolves.
+ *
+ * Source: bugfix E6 and `design/rules/03-setup-and-card-mix.md` ("Any mix is allowed").
+ */
+export function werewolfRange(playerCount: number, specialCount = 0): WerewolfRange | undefined {
+  const mix = getCardMix(playerCount);
+  if (mix === undefined) return undefined;
+  const specials = Number.isInteger(specialCount) && specialCount > 0 ? specialCount : 0;
+  const max = Math.min(maxWerewolves(playerCount), playerCount - mix.seer - specials);
+  return { min: MIN_WEREWOLVES, max, suggested: mix.werewolves };
+}
+
+/**
  * Builds the unshuffled deck for `playerCount` players.
  *
  * - The base mix (werewolves, one Seer, Simple Villagers) comes from `data/card-mix.json`.
+ * - `werewolves` sets the Werewolf count (default: the card-mix table's count). It
+ *   must be a whole number from `MIN_WEREWOLVES` to floor((playerCount - 1) / 2);
+ *   Simple Villagers fill the rest.
  * - Each special role replaces one Simple Villager; the werewolf count never changes.
  * - The Thief also adds `THIEF_EXTRA_VILLAGERS` (2) Simple Villagers, so the deck has
  *   `playerCount + 2` cards.
@@ -60,7 +86,11 @@ export function normalizeSpecialRoles(
  * Card order is canonical (werewolves, seer, specials, villagers) regardless of the
  * order of `specialRoles`. Invalid input returns a failure; nothing is thrown.
  */
-export function buildDeck(playerCount: number, specialRoles: readonly SpecialRoleId[]): BuildDeckResult {
+export function buildDeck(
+  playerCount: number,
+  specialRoles: readonly SpecialRoleId[],
+  werewolves?: number,
+): BuildDeckResult {
   const mix = getCardMix(playerCount);
   if (mix === undefined) {
     return fail(
@@ -68,20 +98,29 @@ export function buildDeck(playerCount: number, specialRoles: readonly SpecialRol
       `Player count must be a whole number from ${MIN_PLAYERS} to ${MAX_PLAYERS}.`,
     );
   }
+  const wolves = werewolves === undefined ? mix.werewolves : werewolves;
+  const maxWolves = maxWerewolves(playerCount);
+  if (!Number.isInteger(wolves) || wolves < MIN_WEREWOLVES || wolves > maxWolves) {
+    return fail(
+      'invalid-werewolf-count',
+      `${playerCount} players allow ${MIN_WEREWOLVES} to ${maxWolves} Werewolves.`,
+    );
+  }
   const specials = normalizeSpecialRoles(specialRoles);
   if (!specials.ok) return specials;
-  if (specials.roles.length > mix.villagers) {
+  const baseVillagers = playerCount - wolves - mix.seer;
+  if (specials.roles.length > baseVillagers) {
     return fail(
       'too-many-specials',
-      `${playerCount} players allow at most ${mix.villagers} special roles.`,
+      `${playerCount} players with ${wolves} Werewolves allow at most ${baseVillagers} special roles.`,
     );
   }
 
   const deck: DealtRoleId[] = [];
-  for (let i = 0; i < mix.werewolves; i++) deck.push('werewolf');
+  for (let i = 0; i < wolves; i++) deck.push('werewolf');
   for (let i = 0; i < mix.seer; i++) deck.push('seer');
   for (const role of specials.roles) deck.push(role);
-  let villagers = mix.villagers - specials.roles.length;
+  let villagers = baseVillagers - specials.roles.length;
   if (specials.roles.includes('thief')) villagers += THIEF_EXTRA_VILLAGERS;
   for (let i = 0; i < villagers; i++) deck.push('villager');
   return { ok: true, deck };

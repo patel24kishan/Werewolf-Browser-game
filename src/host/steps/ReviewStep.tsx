@@ -6,13 +6,15 @@ import { reviewDeck } from '../deckInfo';
 export interface ReviewStepProps {
   playerCount: number;
   specialRoles: readonly SpecialRoleId[];
+  /** The chosen Werewolf count (default: the suggested count). */
+  werewolves?: number;
   onEdit: () => void;
   onConfirm: () => void;
 }
 
 /** Step 3 of 3: the cards that will be dealt. */
-export function ReviewStep({ playerCount, specialRoles, onEdit, onConfirm }: ReviewStepProps) {
-  const review = reviewDeck(playerCount, specialRoles);
+export function ReviewStep({ playerCount, specialRoles, werewolves, onEdit, onConfirm }: ReviewStepProps) {
+  const review = reviewDeck(playerCount, specialRoles, werewolves);
   return (
     <PageShell
       footer={

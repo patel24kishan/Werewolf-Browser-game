@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { DEALT_ROLE_IDS, MAX_PLAYERS, MIN_PLAYERS, NAME_MAX_LENGTH, SPECIAL_ROLE_IDS } from '@/game';
+import { DEALT_ROLE_IDS, MAX_PLAYERS, MIN_PLAYERS, MIN_WEREWOLVES, NAME_MAX_LENGTH, SPECIAL_ROLE_IDS, maxWerewolves } from '@/game';
 import { ALPHABET, ROOM_SECTIONS } from '@/net';
 import { META_FIELDS } from '@/net/paths';
 
@@ -161,6 +161,16 @@ describe('database.rules.json', () => {
     expect(count).toContain(`<= ${MAX_PLAYERS}`);
     const special = rule(node('rooms', '$code', 'deck', 'specialRoles', '$i'), '.validate') as string;
     expect([...special.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual([...SPECIAL_ROLE_IDS].sort());
+  });
+
+  it('keeps the chosen Werewolf count a whole number within the game limits', () => {
+    const wolves = rule(node('rooms', '$code', 'deck', 'werewolves'), '.validate') as string;
+    expect(wolves).toContain('newData.isNumber()');
+    expect(wolves).toContain('newData.val() % 1 === 0');
+    expect(wolves).toContain(`>= ${MIN_WEREWOLVES}`);
+    expect(wolves).toContain(`<= ${maxWerewolves(MAX_PLAYERS)}`);
+    expect(wolves).toContain("newData.val() * 2 < newData.parent().child('playerCount').val()");
+    expect(rule(node('rooms', '$code', 'deck', '$other'), '.validate')).toBe(false);
   });
 
   it('lets a player write only their own record, and create it only in the lobby', () => {

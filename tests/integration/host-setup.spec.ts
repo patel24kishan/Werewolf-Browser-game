@@ -41,7 +41,10 @@ test('host sets up 5 players with Witch and Thief, then deals from the lobby', a
   for (let i = 0; i < 3; i++) await host.getByRole('button', { name: 'Fewer players' }).click();
   await expect(host.getByTestId('player-count')).toHaveText('5');
   await expect(host.getByRole('button', { name: 'Fewer players' })).toBeDisabled();
-  await expect(host.getByText(/From the rulebook for 5 players/)).toContainText('1 Werewolf, 1 Seer');
+  // Card mix: starts at the suggested 1 Werewolf for 5 players, Villagers fill the rest.
+  await expect(host.getByTestId('werewolf-count')).toHaveText('1');
+  await expect(host.getByText('Suggested for 5: 1')).toBeVisible();
+  await expect(host.getByTestId('villager-line')).toHaveText('Villagers fill the rest: 3 Villagers in this deck.');
   await host.getByRole('button', { name: 'Witch' }).click();
   await host.getByRole('button', { name: 'Thief' }).click();
   await expect(host.getByRole('button', { name: 'Witch' })).toHaveAttribute('aria-pressed', 'true');

@@ -766,6 +766,87 @@ a:hover {
 .hint b {
   color: var(--text);
 }
+/* Card mix box on Players & roles (bugfix E6, design/mockups/host-card-count.png). */
+.mix {
+  padding: 10px 12px;
+  border: 2px solid var(--surface-2);
+  border-radius: 14px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mix__row {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.mix__row img {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+.mix__text {
+  flex-grow: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mix__title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+.mix__sub {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.mix__stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.mix__btn {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 700;
+}
+.mix__btn:disabled {
+  color: var(--text-3);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.mix__value {
+  min-width: 36px;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+/* Lines the Seer's 1 up under the Werewolf count: skip the + button's 44px and the 4px gap. */
+.mix__value--fixed {
+  margin-right: 48px;
+  flex-shrink: 0;
+}
+.mix__villagers {
+  padding-top: 8px;
+  border-top: 1px solid var(--surface-2);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.mix__villagers b {
+  color: var(--text);
+}
 .tile-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

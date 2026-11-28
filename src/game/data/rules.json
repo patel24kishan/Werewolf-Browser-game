@@ -1,5 +1,6 @@
 {
   "thiefExtraVillagers": 2,
+  "minWerewolves": 1,
   "nameMinLength": 1,
   "nameMaxLength": 12,
   "defaultPlayerCount": 8,

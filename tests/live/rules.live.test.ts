@@ -144,6 +144,21 @@ describe.skipIf(!config)('database.rules.json on the live project', () => {
     await host.update({ [p('witch')]: null });
   });
 
+  it('keeps the chosen Werewolf count a whole number the host alone can set', async () => {
+    const deck = (werewolves: unknown) => ({ playerCount: 9, specialRoles: ['witch'], werewolves });
+    await host.update({ [p('deck')]: deck(4) });
+    expect(await player.read(p('deck'))).toEqual(deck(4));
+    await expectDenied('zero werewolves', () => host.update({ [p('deck')]: deck(0) }));
+    await expectDenied('half the table as werewolves', () => host.update({ [p('deck')]: deck(5) }));
+    await expectDenied('more than 8 werewolves', () =>
+      host.update({ [p('deck')]: { playerCount: 18, specialRoles: [], werewolves: 9 } }),
+    );
+    await expectDenied('fractional werewolves', () => host.update({ [p('deck')]: deck(2.5) }));
+    await expectDenied('string werewolves', () => host.update({ [p('deck')]: deck('3') }));
+    await expectDenied('player writing werewolves', () => player.update({ [p('deck/werewolves')]: 3 }));
+    await host.update({ [p('deck')]: { playerCount: 8, specialRoles: [] } }); // a deck without the field is still valid
+  });
+
   it('reveals: the host kills a player and writes their event', async () => {
     await host.update({
       [p(`players/${playerId}/alive`)]: false,

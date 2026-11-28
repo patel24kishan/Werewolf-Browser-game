@@ -1,5 +1,5 @@
 /**
- * Pure helpers for the host setup screens: the rulebook hint, the review-deck
+ * Pure helpers for the host setup screens: the card mix box, the review-deck
  * summary and the Start button's label. No React; the rules come from `@/game`.
  */
 import {
@@ -11,6 +11,7 @@ import {
   countRoles,
   getCardMix,
   getRole,
+  werewolfRange,
   type DealtRoleId,
   type RoomState,
   type SpecialRoleId,
@@ -21,21 +22,55 @@ export function clampCount(n: number): number {
   return Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, Math.round(n)));
 }
 
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
+/** What the Card mix box shows for one draft deck. */
+export interface CardMixInfo {
+  /** The card-mix table's Werewolf count for this player count. */
+  suggested: number;
+  /** The chosen Werewolf count. */
+  werewolves: number;
+  /** Seers in the deck (always 1). */
+  seer: number;
+  /** Simple Villagers in the deck, including the Thief's 2 extras (never below 0). */
+  villagers: number;
+  /** False at the most Werewolves allowed (the + button is disabled). */
+  canAdd: boolean;
+  /** False at the fewest Werewolves allowed (the − button is disabled). */
+  canRemove: boolean;
 }
 
-/** The rulebook mix for a count, as parts for the hint line. Null for an unsupported count. */
-export function rulebookHint(playerCount: number): { werewolves: string; seer: string; text: string } | null {
+/**
+ * The Card mix box for `playerCount` players, the chosen specials and `werewolves`
+ * (default: the suggested count). Null for an unsupported player count.
+ */
+export function cardMixInfo(
+  playerCount: number,
+  specialRoles: readonly SpecialRoleId[],
+  werewolves?: number,
+): CardMixInfo | null {
   const mix = getCardMix(playerCount);
-  if (!mix) return null;
-  const werewolves = plural(mix.werewolves, 'Werewolf', 'Werewolves');
-  const seer = plural(mix.seer, 'Seer', 'Seers');
+  const range = werewolfRange(playerCount, specialRoles.length);
+  if (!mix || !range) return null;
+  const wolves = werewolves ?? range.suggested;
+  const extra = specialRoles.includes('thief') ? THIEF_EXTRA_VILLAGERS : 0;
+  const base = playerCount - wolves - mix.seer - specialRoles.length;
   return {
-    werewolves,
-    seer,
-    text: `From the rulebook for ${playerCount} players: ${werewolves}, ${seer}, the rest Villagers.`,
+    suggested: range.suggested,
+    werewolves: wolves,
+    seer: mix.seer,
+    villagers: Math.max(0, base) + (base >= 0 ? extra : 0),
+    canAdd: wolves < range.max,
+    canRemove: wolves > range.min,
   };
+}
+
+/**
+ * Keeps a chosen Werewolf count inside what the deck allows after the specials
+ * change: lowered when the Villagers would run out, never below the minimum.
+ */
+export function clampWerewolves(werewolves: number, playerCount: number, specialRoles: readonly SpecialRoleId[]): number {
+  const range = werewolfRange(playerCount, specialRoles.length);
+  if (!range) return werewolves;
+  return Math.max(range.min, Math.min(werewolves, range.max));
 }
 
 export interface ReviewRow {
@@ -47,13 +82,16 @@ export interface ReviewRow {
 
 export type Review = { ok: true; rows: ReviewRow[]; total: number; summary: string } | { ok: false; message: string };
 
-/** The cards the deck will hold, with counts and the "N cards for N players" line. */
-export function reviewDeck(playerCount: number, specialRoles: readonly SpecialRoleId[]): Review {
-  const built = buildDeck(playerCount, specialRoles);
+/**
+ * The cards the deck will hold, with counts and the "N cards for N players" line.
+ * `werewolves` is the chosen count (default: the suggested one).
+ */
+export function reviewDeck(playerCount: number, specialRoles: readonly SpecialRoleId[], werewolves?: number): Review {
+  const built = buildDeck(playerCount, specialRoles, werewolves);
   if (!built.ok)
     return {
       ok: false,
-      message: deckErrorMessage(built.error.code, playerCount),
+      message: deckErrorMessage(built.error.code, playerCount, werewolves),
     };
   const counts = countRoles(built.deck);
   const rows = (Object.keys(counts) as DealtRoleId[]).map((role) => ({
@@ -69,11 +107,18 @@ export function reviewDeck(playerCount: number, specialRoles: readonly SpecialRo
   return { ok: true, rows, total, summary };
 }
 
-/** Plain-words text for a `buildDeck` failure. */
-export function deckErrorMessage(code: string, playerCount: number): string {
+/** Plain-words text for a `buildDeck` failure (`werewolves` defaults to the suggested count). */
+export function deckErrorMessage(code: string, playerCount: number, werewolves?: number): string {
   if (code === 'too-many-specials') {
-    const max = getCardMix(playerCount)?.villagers ?? 0;
+    const mix = getCardMix(playerCount);
+    const max = mix ? Math.max(0, playerCount - (werewolves ?? mix.werewolves) - mix.seer) : 0;
     return `${playerCount} players allow at most ${max} special roles. Remove some or add players.`;
+  }
+  if (code === 'invalid-werewolf-count') {
+    const range = werewolfRange(playerCount);
+    return range
+      ? `${playerCount} players allow ${range.min} to ${range.max} Werewolves.`
+      : 'That number of Werewolves does not work.';
   }
   if (code === 'invalid-player-count') return `Choose ${MIN_PLAYERS} to ${MAX_PLAYERS} players.`;
   return 'That deck does not work. Change the roles and try again.';

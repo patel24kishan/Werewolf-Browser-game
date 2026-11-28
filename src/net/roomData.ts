@@ -12,6 +12,7 @@
 import {
   DEFAULT_PLAYER_COUNT,
   DEFAULT_SHERIFF_ON,
+  MIN_WEREWOLVES,
   compareOrdinal,
   emptyNight,
   freshWitch,
@@ -21,6 +22,7 @@ import {
   isDealtRoleId,
   isSafeId,
   isSpecialRoleId,
+  maxWerewolves,
   normalizeName,
   normalizeSpecialRoles,
   type AttackEvent,
@@ -103,7 +105,11 @@ export function parseMeta(raw: unknown): RoomMeta | null {
   };
 }
 
-/** `deck`; an unsupported player count falls back to the default, unknown roles are dropped. */
+/**
+ * `deck`; an unsupported player count falls back to the default, unknown roles are
+ * dropped. A missing or out-of-range Werewolf count (e.g. a room stored before the
+ * host could choose it) reads as the suggested count for the player count.
+ */
 export function parseDeck(raw: unknown): DeckConfig {
   const obj = asObject(raw);
   const count = obj ? own(obj, 'playerCount') : undefined;
@@ -113,7 +119,12 @@ export function parseDeck(raw: unknown): DeckConfig {
     if (isSpecialRoleId(item) && !chosen.includes(item)) chosen.push(item);
   }
   const specials = normalizeSpecialRoles(chosen);
-  return { playerCount, specialRoles: specials.ok ? specials.roles : [] };
+  const wolves = obj ? own(obj, 'werewolves') : undefined;
+  const werewolves =
+    typeof wolves === 'number' && Number.isInteger(wolves) && wolves >= MIN_WEREWOLVES && wolves <= maxWerewolves(playerCount)
+      ? wolves
+      : getCardMix(playerCount)!.werewolves;
+  return { playerCount, specialRoles: specials.ok ? specials.roles : [], werewolves };
 }
 
 /** One `players/{id}` record, or null when it has no valid name. */
@@ -262,7 +273,9 @@ export function encodeMeta(meta: RoomMeta): Record<string, unknown> {
 
 /** The stored form of `deck`. */
 export function encodeDeck(deck: DeckConfig): Record<string, unknown> {
-  return { playerCount: deck.playerCount, specialRoles: [...deck.specialRoles] };
+  const stored: Record<string, unknown> = { playerCount: deck.playerCount, specialRoles: [...deck.specialRoles] };
+  if (deck.werewolves !== undefined) stored.werewolves = deck.werewolves;
+  return stored;
 }
 
 /** The stored form of `witch`: null (no node) while both potions are unused. */
@@ -301,6 +314,7 @@ export function diffRoomState(code: string, before: RoomState, after: RoomState)
 
   if (
     before.deck.playerCount !== after.deck.playerCount ||
+    before.deck.werewolves !== after.deck.werewolves ||
     !sameList(before.deck.specialRoles, after.deck.specialRoles)
   ) {
     writes[sectionPath(code, 'deck')] = encodeDeck(after.deck);

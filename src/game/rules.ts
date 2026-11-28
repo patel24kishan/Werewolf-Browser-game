@@ -63,6 +63,24 @@ export function getCardMix(playerCount: number): CardMixRow | undefined {
   return hasOwn(CARD_MIX, key) ? CARD_MIX[key] : undefined;
 }
 
+/** Fewest Werewolves the host may choose. */
+export const MIN_WEREWOLVES: number = rulesData.minWerewolves;
+
+/** The card-mix table's Werewolf count for `playerCount`, or undefined if the count is unsupported. */
+export function suggestedWerewolves(playerCount: number): number | undefined {
+  return getCardMix(playerCount)?.werewolves;
+}
+
+/**
+ * Most Werewolves allowed for `playerCount` by the "fewer Werewolves than everyone
+ * else" rule: the largest `w` with `w < playerCount - w`, i.e. floor((playerCount - 1) / 2).
+ * Special roles can lower it further (see `werewolfRange` in `deck.ts`).
+ * Source: `design/rules/03-setup-and-card-mix.md` ("Any mix is allowed"), bugfix E6.
+ */
+export function maxWerewolves(playerCount: number): number {
+  return Math.floor((playerCount - 1) / 2);
+}
+
 /** True if `value` is a known role id. */
 export function isRoleId(value: unknown): value is RoleId {
   return typeof value === 'string' && (ROLE_IDS as readonly string[]).includes(value);

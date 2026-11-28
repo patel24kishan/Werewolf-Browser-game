@@ -2,27 +2,44 @@
 import { CodePill } from '@/ui/CodePill';
 import { MAX_PLAYERS, MIN_PLAYERS, SPECIAL_ROLE_IDS, getRole, type SpecialRoleId } from '@/game';
 import { Button, PageShell, TopBar } from '@/ui/components';
-import { reviewDeck, rulebookHint } from '../deckInfo';
+import { reviewDeck } from '../deckInfo';
+import { CardMixBox } from './CardMixBox';
 
 export interface RolesStepProps {
   code: string;
   playerCount: number;
   specialRoles: readonly SpecialRoleId[];
+  /** The chosen Werewolf count (starts at the suggested count). */
+  werewolves: number;
   sheriffOn: boolean;
   /** Error from the last "Next" (the reducer refused). */
   error: string | null;
   busy: boolean;
   onPlayerCount: (n: number) => void;
   onToggleRole: (role: SpecialRoleId) => void;
+  onWerewolves: (n: number) => void;
   onSheriff: (on: boolean) => void;
   onNext: () => void;
   onBack: () => void;
 }
 
-/** Steps 1–2 of 3: player count, special roles and the Sheriff switch. */
-export function RolesStep({ code, playerCount, specialRoles, sheriffOn, error, busy, onPlayerCount, onToggleRole, onSheriff, onNext, onBack }: RolesStepProps) {
-  const hint = rulebookHint(playerCount);
-  const review = reviewDeck(playerCount, specialRoles);
+/** Steps 1–2 of 3: player count, card mix, special roles and the Sheriff switch. */
+export function RolesStep({
+  code,
+  playerCount,
+  specialRoles,
+  werewolves,
+  sheriffOn,
+  error,
+  busy,
+  onPlayerCount,
+  onToggleRole,
+  onWerewolves,
+  onSheriff,
+  onNext,
+  onBack,
+}: RolesStepProps) {
+  const review = reviewDeck(playerCount, specialRoles, werewolves);
   const problem = review.ok ? null : review.message;
   return (
     <PageShell
@@ -63,12 +80,8 @@ export function RolesStep({ code, playerCount, specialRoles, sheriffOn, error, b
             +
           </button>
         </div>
-        {hint ? (
-          <p className="hint">
-            From the rulebook for {playerCount} players: <b>{hint.werewolves}</b>, <b>{hint.seer}</b>, the rest Villagers.
-          </p>
-        ) : null}
       </section>
+      <CardMixBox playerCount={playerCount} specialRoles={specialRoles} werewolves={werewolves} onWerewolves={onWerewolves} />
       <section className="section" aria-labelledby="roles-h">
         <h2 id="roles-h" className="section-title">
           Special roles

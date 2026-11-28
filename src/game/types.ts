@@ -86,6 +86,12 @@ export interface DeckConfig {
   readonly playerCount: number;
   /** Chosen special roles, each at most once, kept in canonical order. */
   readonly specialRoles: readonly SpecialRoleId[];
+  /**
+   * How many Werewolves the host chose (see `werewolfRange`). The reducer and the
+   * parser always fill it in; when it is absent (a hand-built state) it means the
+   * suggested count for `playerCount` from `data/card-mix.json`.
+   */
+  readonly werewolves?: number;
 }
 
 /** `/rooms/{code}/players/{id}` */
@@ -178,6 +184,7 @@ export type GameErrorCode =
   | 'invalid-role'
   | 'duplicate-role'
   | 'too-many-specials'
+  | 'invalid-werewolf-count'
   | 'deck-size-mismatch'
   | 'duplicate-player';
 
@@ -191,6 +198,19 @@ export interface GameError {
 export interface Failure {
   readonly ok: false;
   readonly error: GameError;
+}
+
+/** The Werewolf counts the host may choose for one deck (see `werewolfRange`). */
+export interface WerewolfRange {
+  /** Fewest allowed (`data/rules.json` `minWerewolves`). */
+  readonly min: number;
+  /**
+   * Most allowed: fewer Werewolves than everyone else, and room left for the Seer
+   * and the special roles. Below `min` when there are too many special roles.
+   */
+  readonly max: number;
+  /** The card-mix table's count for this player count. */
+  readonly suggested: number;
 }
 
 /** Result of `buildDeck`. */
@@ -265,12 +285,14 @@ export interface SetHostModeAction extends ActionBase {
   readonly type: 'setHostMode';
   readonly hostMode: HostMode;
 }
-/** Host chooses player count, special roles and the Sheriff switch (lobby only). */
+/** Host chooses player count, special roles, the Werewolf count and the Sheriff switch (lobby only). */
 export interface ConfigureDeckAction extends ActionBase {
   readonly type: 'configureDeck';
   readonly playerCount: number;
   readonly specialRoles: readonly SpecialRoleId[];
   readonly sheriffOn: boolean;
+  /** Werewolves in the deck; omitted means the suggested count for `playerCount`. */
+  readonly werewolves?: number;
 }
 /** Host shuffles and deals (lobby only, start rule must pass). */
 export interface DealAction extends ActionBase { readonly type: 'deal' }

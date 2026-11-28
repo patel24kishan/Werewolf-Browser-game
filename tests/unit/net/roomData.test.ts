@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, newRoomState, type Action, type RoomState } from '@/game';
 import { buildRoomState, diffRoomState } from '@/net';
-import { encodeWitch, parseDeck, parsePlayers, parseSpares, parseWitch } from '@/net/roomData';
+import { encodeDeck, encodeWitch, parseDeck, parsePlayers, parseSpares, parseWitch } from '@/net/roomData';
 
 const CODE = 'K7QX';
 const HOST = 'host';
@@ -53,7 +53,7 @@ describe('buildRoomState (untrusted data)', () => {
     });
     expect(state).toEqual({
       meta: { hostId: 'h', hostMode: 'moderating', status: 'night', sheriffOn: true, createdAt: 0 },
-      deck: { playerCount: 8, specialRoles: ['witch', 'hunter'] },
+      deck: { playerCount: 8, specialRoles: ['witch', 'hunter'], werewolves: 2 },
       players: { p1: { name: 'Asha', ready: false, connected: false, alive: true } },
       cards: { p1: { role: 'seer' } },
       spares: ['villager', 'villager'],
@@ -67,9 +67,47 @@ describe('buildRoomState (untrusted data)', () => {
   });
 
   it('parses Firebase-style array objects', () => {
-    expect(parseDeck({ playerCount: 9, specialRoles: { 1: 'hunter', 0: 'witch' } })).toEqual({ playerCount: 9, specialRoles: ['witch', 'hunter'] });
+    expect(parseDeck({ playerCount: 9, specialRoles: { 1: 'hunter', 0: 'witch' } })).toEqual({ playerCount: 9, specialRoles: ['witch', 'hunter'], werewolves: 2 });
     expect(parseSpares(['villager', 'thief'])).toEqual(['villager', 'thief']);
     expect(parsePlayers(null)).toEqual({});
+  });
+});
+
+describe('deck werewolves (host-chosen count)', () => {
+  it('reads a stored deck without werewolves (an older room) as the suggested count', () => {
+    expect(parseDeck({ playerCount: 9, specialRoles: ['witch'] })).toEqual({ playerCount: 9, specialRoles: ['witch'], werewolves: 2 });
+    expect(parseDeck({ playerCount: 12 }).werewolves).toBe(3);
+    expect(parseDeck({ playerCount: 5 }).werewolves).toBe(1);
+    expect(parseDeck(undefined)).toEqual({ playerCount: 8, specialRoles: [], werewolves: 2 });
+  });
+
+  it('keeps a stored count within the limits', () => {
+    expect(parseDeck({ playerCount: 9, werewolves: 4 }).werewolves).toBe(4);
+    expect(parseDeck({ playerCount: 9, werewolves: 1 }).werewolves).toBe(1);
+    expect(parseDeck({ playerCount: 18, werewolves: 8 }).werewolves).toBe(8);
+  });
+
+  it('reads an out-of-range or malformed count as the suggested count', () => {
+    for (const junk of [0, 5, -1, 2.5, Number.NaN, '3', true, null, { n: 3 }, [3]]) {
+      expect(parseDeck({ playerCount: 9, werewolves: junk }).werewolves).toBe(2);
+    }
+    // In range for 18 players but not for the stored count, which falls back to 8.
+    expect(parseDeck({ playerCount: 99, werewolves: 6 })).toEqual({ playerCount: 8, specialRoles: [], werewolves: 2 });
+  });
+
+  it('stores the count and reads it back unchanged', () => {
+    const deck = { playerCount: 9, specialRoles: ['witch', 'thief'] as const, werewolves: 3 };
+    expect(encodeDeck(deck)).toEqual({ playerCount: 9, specialRoles: ['witch', 'thief'], werewolves: 3 });
+    expect(parseDeck(encodeDeck(deck))).toEqual(deck);
+    expect(encodeDeck({ playerCount: 9, specialRoles: [] })).toEqual({ playerCount: 9, specialRoles: [] });
+  });
+
+  it('rewrites the whole deck when only the count changes', () => {
+    const before = lobby(9);
+    const after = must(before, { type: 'configureDeck', actorId: HOST, playerCount: 9, specialRoles: ['thief'], sheriffOn: true, werewolves: 4 });
+    expect(diffRoomState(CODE, before, after)).toEqual({
+      'rooms/K7QX/deck': { playerCount: 9, specialRoles: ['thief'], werewolves: 4 },
+    });
   });
 });
 

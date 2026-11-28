@@ -60,6 +60,8 @@ export interface LobbyOptions {
   players: number;
   playerCount?: number;
   specialRoles?: SpecialRoleId[];
+  /** Werewolves in the deck; omitted means the suggested count. */
+  werewolves?: number;
   sheriffOn?: boolean;
   hostMode?: HostMode;
   /** Also give the host a player record (name "Host"). */
@@ -76,6 +78,7 @@ export function lobby(opts: LobbyOptions): RoomState {
     playerCount: opts.playerCount ?? opts.players,
     specialRoles: opts.specialRoles ?? [],
     sheriffOn: opts.sheriffOn ?? true,
+    ...(opts.werewolves === undefined ? {} : { werewolves: opts.werewolves }),
   });
   if (opts.hostMode) s = step(s, { type: 'setHostMode', actorId: HOST, hostMode: opts.hostMode });
   if (opts.hostJoins) s = step(s, { type: 'join', actorId: HOST, name: 'Host' });

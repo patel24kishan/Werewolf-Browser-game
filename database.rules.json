@@ -33,6 +33,9 @@
           "playerCount": {
             ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 5 && newData.val() <= 18"
           },
+          "werewolves": {
+            ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 8 && newData.val() * 2 < newData.parent().child('playerCount').val()"
+          },
           "specialRoles": {
             "$i": {
               ".validate": "$i.length <= 2 && $i.matches(/^[0-9]+$/) && newData.isString() && (newData.val() === 'witch' || newData.val() === 'hunter' || newData.val() === 'cupid' || newData.val() === 'little-girl' || newData.val() === 'thief')"

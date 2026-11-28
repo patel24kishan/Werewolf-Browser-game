@@ -21,11 +21,13 @@ function roles(over: Partial<ComponentProps<typeof RolesStep>> = {}) {
     code: 'K7QX',
     playerCount: 10,
     specialRoles: [],
+    werewolves: 2,
     sheriffOn: true,
     error: null,
     busy: false,
     onPlayerCount: vi.fn(),
     onToggleRole: vi.fn(),
+    onWerewolves: vi.fn(),
     onSheriff: vi.fn(),
     onNext: vi.fn(),
     onBack: vi.fn(),
@@ -36,9 +38,11 @@ function roles(over: Partial<ComponentProps<typeof RolesStep>> = {}) {
 }
 
 describe('RolesStep', () => {
-  it('shows the rulebook hint and steps the count', () => {
+  it('shows the card mix instead of the rulebook hint and steps the count', () => {
     const p = roles();
-    expect(screen.getByText(/From the rulebook for 10 players/).textContent).toContain('2 Werewolves, 1 Seer, the rest Villagers.');
+    expect(screen.getByTestId('werewolf-count').textContent).toBe('2');
+    expect(screen.getByText('Suggested for 10: 2')).toBeTruthy();
+    expect(screen.queryByText(/From the rulebook/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'More players' }));
     expect(p.onPlayerCount).toHaveBeenCalledWith(11);
     fireEvent.click(screen.getByRole('button', { name: 'Fewer players' }));
@@ -68,7 +72,7 @@ describe('RolesStep', () => {
     expect(box('Thief')?.querySelector('svg')).toBeNull();
   });
   it('shows an inline error when there are too many specials', () => {
-    roles({ playerCount: 5, specialRoles: ['witch', 'hunter', 'cupid', 'little-girl'] });
+    roles({ playerCount: 5, werewolves: 1, specialRoles: ['witch', 'hunter', 'cupid', 'little-girl'] });
     expect(screen.getByRole('alert').textContent).toContain('at most 3 special roles');
   });
   it('flips the Sheriff switch', () => {
@@ -85,6 +89,16 @@ describe('ReviewStep', () => {
     render(<ReviewStep playerCount={10} specialRoles={['witch']} onEdit={() => undefined} onConfirm={() => undefined} />);
     expect(screen.getByText('Werewolf').nextSibling?.textContent).toBe('× 2');
     expect(screen.getByText('10 cards for 10 players')).toBeTruthy();
+  });
+  it('shows the chosen Werewolf count (mockup: 9 players, Witch, Thief, 3 Werewolves)', () => {
+    render(<ReviewStep playerCount={9} specialRoles={['witch', 'thief']} werewolves={3} onEdit={() => undefined} onConfirm={() => undefined} />);
+    const count = (name: string) => screen.getByText(name).nextSibling?.textContent;
+    expect(count('Werewolf')).toBe('× 3');
+    expect(count('Seer')).toBe('× 1');
+    expect(count('Witch')).toBe('× 1');
+    expect(count('Thief')).toBe('× 1');
+    expect(count('Simple Villager')).toBe('× 5');
+    expect(screen.getByText('11 cards: 9 players + 2 spare for the Thief')).toBeTruthy();
   });
   it('shows the Thief spare cards', () => {
     render(<ReviewStep playerCount={5} specialRoles={['witch', 'thief']} onEdit={() => undefined} onConfirm={() => undefined} />);

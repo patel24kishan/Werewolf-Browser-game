@@ -76,6 +76,14 @@ const ACTION_FIELDS: Readonly<Record<ActionType, Readonly<Record<string, FieldCh
 };
 
 /**
+ * Optional payload fields: allowed but not required. When present they must pass
+ * the check; `undefined` counts as absent.
+ */
+const OPTIONAL_ACTION_FIELDS: Readonly<Partial<Record<ActionType, Readonly<Record<string, FieldCheck>>>>> = {
+  configureDeck: { werewolves: isNumber },
+};
+
+/**
  * Validates untrusted data as an `Action`: a plain object with a known `type`,
  * a safe `actorId`, exactly the fields that type needs, each of the right kind.
  * Extra fields are rejected.
@@ -88,9 +96,15 @@ export function parseAction(raw: unknown): { ok: true; action: Action } | Failur
   }
   if (!isSafeId(raw.actorId)) return fail('invalid-id', 'actorId must be a safe id.');
   const fields = ACTION_FIELDS[type as ActionType];
+  const optional = OPTIONAL_ACTION_FIELDS[type as ActionType] ?? {};
   for (const key of Object.keys(raw)) {
-    if (key !== 'type' && key !== 'actorId' && !hasOwn(fields, key)) {
+    if (key !== 'type' && key !== 'actorId' && !hasOwn(fields, key) && !hasOwn(optional, key)) {
       return fail('invalid-action', `Unexpected field "${key}" on ${type}.`);
+    }
+  }
+  for (const key of Object.keys(optional)) {
+    if (hasOwn(raw, key) && raw[key] !== undefined && !optional[key](raw[key])) {
+      return fail('invalid-action', `Field "${key}" on ${type} is invalid.`);
     }
   }
   for (const key of Object.keys(fields)) {
@@ -117,6 +131,7 @@ function isRoomStateShape(state: unknown): state is RoomState {
     isPlainObject(deck) &&
     typeof deck.playerCount === 'number' &&
     Array.isArray(deck.specialRoles) &&
+    (deck.werewolves === undefined || typeof deck.werewolves === 'number') &&
     isPlainObject(players) &&
     isPlainObject(cards) &&
     Array.isArray(spares) &&
@@ -258,12 +273,16 @@ const HANDLERS: HandlerMap = {
     if (bad) return bad;
     const specials = normalizeSpecialRoles(action.specialRoles);
     if (!specials.ok) return specials;
-    const built = buildDeck(action.playerCount, specials.roles);
+    // buildDeck checks the Werewolf count (whole number, 1 ≤ w < everyone else,
+    // room for the Seer and the specials) and rejects it with
+    // `invalid-werewolf-count` or `too-many-specials`.
+    const built = buildDeck(action.playerCount, specials.roles, action.werewolves);
     if (!built.ok) return built;
+    const werewolves = built.deck.filter((card) => card === 'werewolf').length;
     return ok({
       ...state,
       meta: { ...state.meta, sheriffOn: action.sheriffOn },
-      deck: { playerCount: action.playerCount, specialRoles: specials.roles },
+      deck: { playerCount: action.playerCount, specialRoles: specials.roles, werewolves },
     });
   },
 
@@ -278,7 +297,7 @@ const HANDLERS: HandlerMap = {
           `${start.hostNeedsName ? ', host has no name' : ''}).`,
       );
     }
-    const built = buildDeck(state.deck.playerCount, state.deck.specialRoles);
+    const built = buildDeck(state.deck.playerCount, state.deck.specialRoles, state.deck.werewolves);
     if (!built.ok) return built;
     const dealt = dealCards(countedPlayerIds(state), built.deck, ctx.rng);
     if (!dealt.ok) return dealt;

@@ -4,7 +4,7 @@
  */
 import { fail } from './errors';
 import { compareOrdinal, getOwnRecord, hasOwn, isSafeId, safeKeys } from './ids';
-import { DEFAULT_PLAYER_COUNT, DEFAULT_SHERIFF_ON } from './rules';
+import { DEFAULT_PLAYER_COUNT, DEFAULT_SHERIFF_ON, suggestedWerewolves } from './rules';
 import type { NightState, PlayerId, RoomState, StartCheck, StateResult, WitchState } from './types';
 
 /** A fresh, unlocked night with no kills. */
@@ -19,8 +19,8 @@ export function freshWitch(): WitchState {
 
 /**
  * The state of a newly created room: status `lobby`, host moderating, the
- * default Sheriff switch and player count from `data/rules.json`, no special
- * roles, nobody joined. `createdAt` is supplied by the caller (ms since the epoch). The host is not a player record; a host who will
+ * default Sheriff switch and player count from `data/rules.json`, the suggested
+ * Werewolf count for it, no special roles, nobody joined. `createdAt` is supplied by the caller (ms since the epoch). The host is not a player record; a host who will
  * play joins like anyone else so they have a name.
  */
 export function newRoomState(hostId: PlayerId, createdAt: number): StateResult {
@@ -32,7 +32,7 @@ export function newRoomState(hostId: PlayerId, createdAt: number): StateResult {
     ok: true,
     state: {
       meta: { hostId, hostMode: 'moderating', status: 'lobby', sheriffOn: DEFAULT_SHERIFF_ON, createdAt },
-      deck: { playerCount: DEFAULT_PLAYER_COUNT, specialRoles: [] },
+      deck: { playerCount: DEFAULT_PLAYER_COUNT, specialRoles: [], werewolves: suggestedWerewolves(DEFAULT_PLAYER_COUNT) },
       players: {},
       cards: {},
       spares: [],

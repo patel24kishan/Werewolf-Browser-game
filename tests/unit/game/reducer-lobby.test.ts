@@ -129,7 +129,7 @@ describe('host lobby actions', () => {
       specialRoles: ['thief', 'witch'],
       sheriffOn: false,
     });
-    expect(s.deck).toEqual({ playerCount: 10, specialRoles: ['witch', 'thief'] });
+    expect(s.deck).toEqual({ playerCount: 10, specialRoles: ['witch', 'thief'], werewolves: 2 });
     expect(s.meta.sheriffOn).toBe(false);
   });
 

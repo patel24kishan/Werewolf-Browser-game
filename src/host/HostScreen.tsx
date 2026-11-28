@@ -1,7 +1,7 @@
 'use client';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { type HostMode, type PlayerId, type SpecialRoleId } from '@/game';
+import { suggestedWerewolves, type HostMode, type PlayerId, type SpecialRoleId } from '@/game';
 import { joinErrorMessage } from '@/join/joinErrors';
 import { isRoomCode } from '@/net';
 import { PlayerView } from '@/play/PlayerView';
@@ -12,7 +12,7 @@ import { GameOverHost } from './gameover/GameOverHost';
 import { HostGame } from './dashboard/HostGame';
 import { SheriffHost } from './sheriff/SheriffHost';
 import { clearStepDone } from './sheriff/sheriffStep';
-import { clampCount, reviewDeck } from './deckInfo';
+import { clampCount, clampWerewolves, reviewDeck } from './deckInfo';
 import { LobbyStep } from './steps/LobbyStep';
 import { ReviewStep } from './steps/ReviewStep';
 import { RolesStep } from './steps/RolesStep';
@@ -44,6 +44,7 @@ export function HostScreen() {
   const [draft, setDraft] = useState<{
     count?: number;
     specials?: SpecialRoleId[];
+    werewolves?: number;
     sheriff?: boolean;
   }>({});
   const [busy, setBusy] = useState(false);
@@ -124,6 +125,8 @@ export function HostScreen() {
 
   const playerCount = draft.count ?? state.deck.playerCount;
   const specialRoles = draft.specials ?? [...state.deck.specialRoles];
+  // Changing the player count resets this to the suggested count (see onPlayerCount).
+  const werewolves = draft.werewolves ?? state.deck.werewolves ?? suggestedWerewolves(playerCount) ?? 1;
   const sheriffOn = draft.sheriff ?? state.meta.sheriffOn;
   const hostHasName = Object.hasOwn(state.players, state.meta.hostId);
 
@@ -138,7 +141,7 @@ export function HostScreen() {
   }
 
   async function rolesNext() {
-    if (!room || busy || !reviewDeck(playerCount, specialRoles).ok) return;
+    if (!room || busy || !reviewDeck(playerCount, specialRoles, werewolves).ok) return;
     setBusy(true);
     setRolesError(null);
     try {
@@ -146,6 +149,7 @@ export function HostScreen() {
         type: 'configureDeck',
         playerCount,
         specialRoles,
+        werewolves,
         sheriffOn,
       });
       if (result.ok) setStep('review');
@@ -186,16 +190,19 @@ export function HostScreen() {
           code={code}
           playerCount={playerCount}
           specialRoles={specialRoles}
+          werewolves={werewolves}
           sheriffOn={sheriffOn}
           error={rolesError}
           busy={busy}
-          onPlayerCount={(n) => setDraft({ ...draft, count: clampCount(n) })}
-          onToggleRole={(role) =>
-            setDraft({
-              ...draft,
-              specials: specialRoles.includes(role) ? specialRoles.filter((r) => r !== role) : [...specialRoles, role],
-            })
-          }
+          onPlayerCount={(n) => {
+            const count = clampCount(n);
+            setDraft({ ...draft, count, werewolves: suggestedWerewolves(count) });
+          }}
+          onToggleRole={(role) => {
+            const specials = specialRoles.includes(role) ? specialRoles.filter((r) => r !== role) : [...specialRoles, role];
+            setDraft({ ...draft, specials, werewolves: clampWerewolves(werewolves, playerCount, specials) });
+          }}
+          onWerewolves={(n) => setDraft({ ...draft, werewolves: clampWerewolves(n, playerCount, specialRoles) })}
           onSheriff={(on) => setDraft({ ...draft, sheriff: on })}
           onNext={() => void rolesNext()}
           onBack={() => setStep('session')}
@@ -206,6 +213,7 @@ export function HostScreen() {
         <ReviewStep
           playerCount={state.deck.playerCount}
           specialRoles={state.deck.specialRoles}
+          werewolves={state.deck.werewolves}
           onEdit={() => setStep('roles')}
           onConfirm={() => setStep('lobby')}
         />
