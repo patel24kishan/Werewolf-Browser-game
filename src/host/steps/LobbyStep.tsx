@@ -1,4 +1,5 @@
 'use client';
+import { CodePill } from '@/ui/CodePill';
 import { useState } from 'react';
 import type { PlayerId, RoomState } from '@/game';
 import { Button, ConfirmSheet, PageShell, PlayerRow, TopBar } from '@/ui/components';
@@ -38,9 +39,7 @@ export function LobbyStep({ code, state, myId, busy, error, onRemove, onStart, o
         <h1 className="title title--md" style={{ flexGrow: 1 }}>
           Lobby
         </h1>
-        <span className="pill" aria-label={`Game code ${code}`}>
-          {code}
-        </span>
+        <CodePill code={code} joinOpen={true} />
       </TopBar>
       <div className="stat-grid" aria-live="polite">
         <div className="stat">

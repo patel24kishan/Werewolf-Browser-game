@@ -1,4 +1,5 @@
 'use client';
+import { CodePill } from '@/ui/CodePill';
 import { useState } from 'react';
 import { Button, PageShell, TextField, TopBar } from '@/ui/components';
 
@@ -51,9 +52,7 @@ export function NameStep({ code, onJoin, onBack, disabled = false, notice = null
       }
     >
       <TopBar onBack={onBack}>
-        <span className="pill" aria-label={`Game code ${code}`}>
-          {code}
-        </span>
+        <CodePill code={code} joinOpen={true} />
       </TopBar>
       <form
         id="join-name-form"

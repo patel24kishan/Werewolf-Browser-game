@@ -1,4 +1,5 @@
 'use client';
+import { CodePill } from '@/ui/CodePill';
 import { MAX_PLAYERS, MIN_PLAYERS, SPECIAL_ROLE_IDS, getRole, type SpecialRoleId } from '@/game';
 import { Button, PageShell, TopBar } from '@/ui/components';
 import { reviewDeck, rulebookHint } from '../deckInfo';
@@ -33,9 +34,7 @@ export function RolesStep({ code, playerCount, specialRoles, sheriffOn, error, b
     >
       <TopBar onBack={onBack}>
         <span className="step-label">Step 1–2 of 3</span>
-        <span className="topbar__label">
-          Game <b>{code}</b>
-        </span>
+        <CodePill code={code} joinOpen={true} />
       </TopBar>
       <section className="section" aria-labelledby="count-h">
         <h1 id="count-h" className="section-title">

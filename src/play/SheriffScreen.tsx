@@ -1,4 +1,5 @@
 'use client';
+import { CodePill } from '@/ui/CodePill';
 import { useState, useSyncExternalStore } from 'react';
 import { lookupRole } from '@/card/RoleCard';
 import { PageShell } from '@/ui/components';
@@ -33,9 +34,7 @@ export function SheriffScreen(props: CardScreenProps) {
     >
       <div className="topbar">
         <span className="cardscreen__name">{props.name}</span>
-        <span className="topbar__label">
-          Game <b>{props.code}</b>
-        </span>
+        <CodePill code={props.code} joinOpen={false} />
       </div>
       {props.notice ? (
         <p className="notice notice--calm" role="status">

@@ -1,4 +1,5 @@
 'use client';
+import { CodePill } from '@/ui/CodePill';
 import { useState } from 'react';
 import { Button, CheckIcon, ConfirmSheet, PageShell, PlayerRow, TopBar } from '@/ui/components';
 
@@ -40,9 +41,7 @@ export function PlayerLobby({ code, players, myId, required, joined, onSetReady,
       }
     >
       <TopBar onBack={() => setConfirming(true)}>
-        <span className="topbar__label">
-          Game <b>{code}</b>
-        </span>
+        <CodePill code={code} joinOpen={true} />
       </TopBar>
       <div className="heading-block">
         <h1 className="title title--md">Waiting for the village</h1>

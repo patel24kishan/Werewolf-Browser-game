@@ -1,4 +1,5 @@
 'use client';
+import { CodePill } from '@/ui/CodePill';
 import { useState, useSyncExternalStore } from 'react';
 import { RoleCard } from '@/card/RoleCard';
 import { PageShell } from '@/ui/components';
@@ -42,9 +43,7 @@ export function CardScreen({ name, code, role, playerId, alive = true, killedAt,
     <PageShell footer={<p className="caption center">Keep your screen away from your neighbours.</p>}>
       <div className="topbar">
         <span className="cardscreen__name">{name}</span>
-        <span className="topbar__label">
-          Game <b>{code}</b>
-        </span>
+        <CodePill code={code} joinOpen={false} />
       </div>
       {notice ? (
         <p className="notice notice--calm" role="status">
