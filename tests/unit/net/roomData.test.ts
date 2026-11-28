@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, newRoomState, type Action, type RoomState } from '@/game';
 import { buildRoomState, diffRoomState } from '@/net';
-import { parseDeck, parsePlayers, parseSpares } from '@/net/roomData';
+import { encodeWitch, parseDeck, parsePlayers, parseSpares, parseWitch } from '@/net/roomData';
 
 const CODE = 'K7QX';
 const HOST = 'host';
@@ -32,7 +32,7 @@ describe('buildRoomState (untrusted data)', () => {
     const hostile = { get hostId() { throw new Error('boom'); } };
     expect(buildRoomState({ meta: hostile })).toBeNull();
     for (const junk of [null, 7, 'x', [], [1, 2], true]) {
-      expect(() => buildRoomState({ meta: junk, deck: junk, players: junk, cards: junk, spares: junk, sheriff: junk, night: junk, events: junk })).not.toThrow();
+      expect(() => buildRoomState({ meta: junk, deck: junk, players: junk, cards: junk, spares: junk, sheriff: junk, night: junk, events: junk, witch: junk })).not.toThrow();
     }
   });
 
@@ -49,6 +49,7 @@ describe('buildRoomState (untrusted data)', () => {
       sheriff: 'a/b',
       night: { killed: { p1: true, p2: 'true', constructor: true }, locked: 1 },
       events: { p1: { killedAt: 5 }, p2: { killedAt: 'soon' } },
+      witch: { healUsed: 'true', poisonUsed: true, extra: 1 },
     });
     expect(state).toEqual({
       meta: { hostId: 'h', hostMode: 'moderating', status: 'night', sheriffOn: true, createdAt: 0 },
@@ -59,6 +60,7 @@ describe('buildRoomState (untrusted data)', () => {
       sheriff: null,
       night: { killed: { p1: true }, locked: false },
       events: { p1: { killedAt: 5 } },
+      witch: { healUsed: false, poisonUsed: true },
     });
     expect(Object.keys(state!.players)).toEqual(['p1']);
     expect(({} as Record<string, unknown>).name).toBeUndefined();
@@ -68,6 +70,24 @@ describe('buildRoomState (untrusted data)', () => {
     expect(parseDeck({ playerCount: 9, specialRoles: { 1: 'hunter', 0: 'witch' } })).toEqual({ playerCount: 9, specialRoles: ['witch', 'hunter'] });
     expect(parseSpares(['villager', 'thief'])).toEqual(['villager', 'thief']);
     expect(parsePlayers(null)).toEqual({});
+  });
+});
+
+describe('witch (potion tracker)', () => {
+  it('reads missing or garbage data as both potions unused', () => {
+    for (const junk of [undefined, null, 7, 'used', [], [true, true], true]) {
+      expect(parseWitch(junk)).toEqual({ healUsed: false, poisonUsed: false });
+    }
+    expect(parseWitch({ healUsed: 1, poisonUsed: 'true' })).toEqual({ healUsed: false, poisonUsed: false });
+    expect(parseWitch(JSON.parse('{"__proto__":{"healUsed":true}}'))).toEqual({ healUsed: false, poisonUsed: false });
+    expect(parseWitch({ healUsed: true })).toEqual({ healUsed: true, poisonUsed: false });
+    expect(parseWitch({ healUsed: true, poisonUsed: true })).toEqual({ healUsed: true, poisonUsed: true });
+    expect(buildRoomState({ meta: { hostId: 'h', status: 'day' } })?.witch).toEqual({ healUsed: false, poisonUsed: false });
+  });
+
+  it('stores both fields, or no node while both are unused', () => {
+    expect(encodeWitch({ healUsed: true, poisonUsed: false })).toEqual({ healUsed: true, poisonUsed: false });
+    expect(encodeWitch({ healUsed: false, poisonUsed: false })).toBeNull();
   });
 });
 
@@ -125,6 +145,30 @@ describe('diffRoomState', () => {
       'rooms/K7QX/night/locked': false,
       'rooms/K7QX/night/killed/p2': null,
     });
+  });
+
+  it('writes the whole witch section when a potion changes, and clears it when both are unused', () => {
+    const created = newRoomState(HOST, 1);
+    if (!created.ok) throw new Error('setup');
+    let s = must(created.state, { type: 'configureDeck', actorId: HOST, playerCount: 5, specialRoles: ['witch'], sheriffOn: false });
+    for (let i = 1; i <= 5; i++) {
+      s = must(s, { type: 'join', actorId: `p${i}`, name: `P${i}` });
+      s = must(s, { type: 'setReady', actorId: `p${i}`, ready: true });
+    }
+    const dealt = must(s, { type: 'deal', actorId: HOST });
+    expect(Object.keys(diffRoomState(CODE, s, dealt)).some((k) => k.includes('witch'))).toBe(false);
+    const healed = must(dealt, { type: 'setPotionUsed', actorId: HOST, potion: 'heal', used: true });
+    expect(diffRoomState(CODE, dealt, healed)).toEqual({ 'rooms/K7QX/witch': { healUsed: true, poisonUsed: false } });
+    const both = must(healed, { type: 'setPotionUsed', actorId: HOST, potion: 'poison', used: true });
+    expect(diffRoomState(CODE, healed, both)).toEqual({ 'rooms/K7QX/witch': { healUsed: true, poisonUsed: true } });
+    const undone = must(must(both, { type: 'setPotionUsed', actorId: HOST, potion: 'heal', used: false }), {
+      type: 'setPotionUsed',
+      actorId: HOST,
+      potion: 'poison',
+      used: false,
+    });
+    expect(diffRoomState(CODE, both, undone)).toEqual({ 'rooms/K7QX/witch': null });
+    expect(diffRoomState(CODE, healed, healed)).toEqual({});
   });
 
   it('is empty when nothing changed', () => {

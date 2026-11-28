@@ -5,11 +5,16 @@
 import { fail } from './errors';
 import { compareOrdinal, getOwnRecord, hasOwn, isSafeId, safeKeys } from './ids';
 import { DEFAULT_PLAYER_COUNT, DEFAULT_SHERIFF_ON } from './rules';
-import type { NightState, PlayerId, RoomState, StartCheck, StateResult } from './types';
+import type { NightState, PlayerId, RoomState, StartCheck, StateResult, WitchState } from './types';
 
 /** A fresh, unlocked night with no kills. */
 export function emptyNight(): NightState {
   return { killed: {}, locked: false };
+}
+
+/** The Witch's potions at the start of a game: both unused. */
+export function freshWitch(): WitchState {
+  return { healUsed: false, poisonUsed: false };
 }
 
 /**
@@ -34,6 +39,7 @@ export function newRoomState(hostId: PlayerId, createdAt: number): StateResult {
       sheriff: null,
       night: emptyNight(),
       events: {},
+      witch: freshWitch(),
     },
   };
 }

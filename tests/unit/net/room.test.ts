@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MemoryBackend, createRoom, openRoom, type Room, type RoomView } from '@/net';
+import { HOST_ONLY_SECTIONS, MemoryBackend, createRoom, openRoom, type Room, type RoomView } from '@/net';
 import { RecordingBackend, idGen, waitFor } from '../../helpers/net';
 import { seededRng } from '../game/helpers';
 
@@ -40,13 +40,13 @@ async function ok(room: Room, action: Parameters<Room['dispatch']>[0]) {
   return r.state;
 }
 
-/** Host + 5 ready players in a lobby with the Thief (so spares exist). */
-async function readyLobby() {
+/** Host + 5 ready players in a lobby with the Thief (so spares exist), or other special roles. */
+async function readyLobby(specialRoles: Array<'thief' | 'witch'> = ['thief']) {
   const host = client('host');
   const code = await createRoom(host.rec, 'host', { now: () => NOW, newCode: () => 'K7QX' });
   const hostRoom = host.room(code);
   await hostRoom.whenLoaded();
-  await ok(hostRoom, { type: 'configureDeck', playerCount: 5, specialRoles: ['thief'], sheriffOn: true });
+  await ok(hostRoom, { type: 'configureDeck', playerCount: 5, specialRoles, sheriffOn: true });
   const players = new Map<string, { rec: RecordingBackend; room: Room }>();
   for (const id of PLAYERS) {
     const c = client(id);
@@ -121,6 +121,26 @@ describe('room service', () => {
       expect(view.state!.spares).toEqual([]);
       const allowed = ['meta', 'deck', 'players', 'sheriff', `cards/${id}`, `events/${id}`].map((s) => `rooms/K7QX/${s}`);
       expect([...new Set(rec.observedPaths)].sort()).toEqual(allowed.sort());
+    }
+  });
+
+  it('lets only the host subscribe to the witch potions; players never see them', async () => {
+    expect(HOST_ONLY_SECTIONS).toContain('witch');
+    const { hostRoom, host, players } = await readyLobby(['witch']);
+    expect(host.rec.subscribed).toContain('rooms/K7QX/witch');
+    await ok(hostRoom, { type: 'deal' });
+    const before = host.rec.updates.length;
+    await ok(hostRoom, { type: 'setPotionUsed', potion: 'poison', used: true });
+    expect(host.rec.updates.slice(before)).toEqual([{ 'rooms/K7QX/witch': { healUsed: false, poisonUsed: true } }]);
+    await until(hostRoom, (v) => v.state?.witch.poisonUsed === true, 'host sees poison used');
+    for (const [id, { room, rec }] of players) {
+      const view = await until(room, (v) => v.state?.meta.status === 'dealt', `${id} dealt`);
+      expect(view.state!.witch).toEqual({ healUsed: false, poisonUsed: false });
+      for (const path of rec.observedPaths) expect(path.startsWith('rooms/K7QX/witch')).toBe(false);
+      expect(await room.dispatch({ type: 'setPotionUsed', potion: 'heal', used: true })).toMatchObject({
+        ok: false,
+        error: { code: 'not-host' },
+      });
     }
   });
 

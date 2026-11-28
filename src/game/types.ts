@@ -109,6 +109,18 @@ export interface NightState {
   readonly locked: boolean;
 }
 
+/**
+ * `/rooms/{code}/witch`: whether the Witch has spent each potion this game.
+ * Host-only read and write (secret game information, never sent to players).
+ */
+export interface WitchState {
+  readonly healUsed: boolean;
+  readonly poisonUsed: boolean;
+}
+
+/** One of the Witch's two potions. */
+export type Potion = 'heal' | 'poison';
+
 /** `/rooms/{code}/events/{id}`: the victim's phone listens here. */
 export interface AttackEvent {
   readonly killedAt: number;
@@ -130,6 +142,11 @@ export interface RoomState {
   readonly sheriff: PlayerId | null;
   readonly night: NightState;
   readonly events: Readonly<Record<PlayerId, AttackEvent>>;
+  /**
+   * ADDITION to the documented layout: `/rooms/{code}/witch`, the host's potion
+   * tracker. Host-only read and write, like `night`.
+   */
+  readonly witch: WitchState;
 }
 
 // ---------------------------------------------------------------------------
@@ -155,6 +172,7 @@ export type GameErrorCode =
   | 'sheriff-off'
   | 'night-locked'
   | 'night-not-locked'
+  | 'no-witch'
   | 'start-rule-failed'
   | 'invalid-player-count'
   | 'invalid-role'
@@ -276,6 +294,12 @@ export interface ConfirmKillsAction extends ActionBase { readonly type: 'confirm
 export interface UndoConfirmAction extends ActionBase { readonly type: 'undoConfirm' }
 /** Host reveals a locked night: victims die, events are written, status → day. */
 export interface RevealAction extends ActionBase { readonly type: 'reveal' }
+/** Host marks one of the Witch's potions as used (or back to available, to undo a mis-tap). */
+export interface SetPotionUsedAction extends ActionBase {
+  readonly type: 'setPotionUsed';
+  readonly potion: Potion;
+  readonly used: boolean;
+}
 /** Host ends the game. */
 export interface EndGameAction extends ActionBase { readonly type: 'endGame' }
 /** Host picks who hosts the next game (or keeps hosting) and returns to the lobby. */
@@ -301,6 +325,7 @@ export type Action =
   | ConfirmKillsAction
   | UndoConfirmAction
   | RevealAction
+  | SetPotionUsedAction
   | EndGameAction
   | ChooseNextHostAction;
 

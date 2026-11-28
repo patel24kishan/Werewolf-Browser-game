@@ -3,7 +3,7 @@
  * against `ROOM_CODE_PATTERN` and every id with `isSafeId`, so no unchecked
  * string ever becomes part of a database path.
  *
- * Layout (`design/companion-architecture.md`, "Data layout", plus `spares`):
+ * Layout (`design/companion-architecture.md`, "Data layout", plus `spares` and `witch`):
  *
  * ```
  * rooms/{code}/meta            host writes; everyone in the room reads
@@ -14,6 +14,7 @@
  * rooms/{code}/sheriff         host writes; everyone reads
  * rooms/{code}/night           host only (orchestrator decision: never readable by players)
  * rooms/{code}/events/{id}     that player reads; host writes
+ * rooms/{code}/witch           host only ({ healUsed, poisonUsed }: the potion tracker)
  * ```
  */
 import { isSafeId } from '@/game';
@@ -21,12 +22,12 @@ import { BackendError } from './errors';
 import { ROOM_CODE_PATTERN } from './roomCode';
 
 /** Top-level sections of a room. */
-export const ROOM_SECTIONS = ['meta', 'deck', 'players', 'cards', 'spares', 'sheriff', 'night', 'events'] as const;
+export const ROOM_SECTIONS = ['meta', 'deck', 'players', 'cards', 'spares', 'sheriff', 'night', 'events', 'witch'] as const;
 /** One top-level section of a room. */
 export type RoomSection = (typeof ROOM_SECTIONS)[number];
 
 /** Sections only the host may ever read (players never subscribe to them). */
-export const HOST_ONLY_SECTIONS: readonly RoomSection[] = ['spares', 'night'];
+export const HOST_ONLY_SECTIONS: readonly RoomSection[] = ['spares', 'night', 'witch'];
 
 /** Sections keyed by player id. */
 export type PerPlayerSection = 'players' | 'cards' | 'events';

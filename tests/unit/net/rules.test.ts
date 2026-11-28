@@ -121,6 +121,19 @@ describe('database.rules.json', () => {
     }
   });
 
+  it('keeps the witch potion tracker host-only, two booleans and nothing else', () => {
+    const witch = node('rooms', '$code', 'witch');
+    expect(rule(witch, '.read')).toBe(`auth != null && ${HOST}`);
+    for (const r of allRules(witch)) {
+      expect(r.kind, r.at).not.toBe('.write'); // only the room-level host write
+      if (r.kind === '.read') expect(r.at).toBe('');
+    }
+    expect(rule(witch, '.validate')).toBe("newData.hasChildren(['healUsed', 'poisonUsed'])");
+    expect(rule(node('rooms', '$code', 'witch', 'healUsed'), '.validate')).toBe('newData.isBoolean()');
+    expect(rule(node('rooms', '$code', 'witch', 'poisonUsed'), '.validate')).toBe('newData.isBoolean()');
+    expect(rule(node('rooms', '$code', 'witch', '$other'), '.validate')).toBe(false);
+  });
+
   it('reads cards/$pid and events/$pid only as that player or the host; whole sections as the host', () => {
     for (const section of ['cards', 'events']) {
       expect(rule(node('rooms', '$code', section), '.read')).toBe(`auth != null && ${HOST}`);

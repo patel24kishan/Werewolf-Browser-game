@@ -4,8 +4,8 @@
  *
  * - **Least privilege.** Until `meta` says this client is the host, it listens
  *   only to `meta`, `deck`, `players`, `sheriff`, its own `cards/{myId}` and its
- *   own `events/{myId}`. Only the host listens to `cards`, `spares`, `night`
- *   and `events` as a whole. When `meta.hostId` changes (handover), the
+ *   own `events/{myId}`. Only the host listens to `cards`, `spares`, `night`,
+ *   `witch` and `events` as a whole. When `meta.hostId` changes (handover), the
  *   listeners are swapped and the host-only data is dropped from the old
  *   host's view.
  * - **One write per action.** `dispatch` applies the action to the current view
@@ -62,8 +62,8 @@ export interface RoomView {
   readonly isHost: boolean;
   /**
    * The room as this client may see it, or null when it does not exist. For a
-   * player, `cards` and `events` hold only its own entry, and `night` and
-   * `spares` are always empty.
+   * player, `cards` and `events` hold only its own entry, and `night`,
+   * `spares` and `witch` are always empty (both potions unused).
    */
   readonly state: RoomState | null;
 }
@@ -106,7 +106,18 @@ export function cryptoRng(): number {
   return (words[0] * 2 ** 21 + (words[1] >>> 11)) / 2 ** 53;
 }
 
-type SourceKey = 'meta' | 'deck' | 'players' | 'sheriff' | 'cards' | 'spares' | 'night' | 'events' | 'myCard' | 'myEvent';
+type SourceKey =
+  | 'meta'
+  | 'deck'
+  | 'players'
+  | 'sheriff'
+  | 'cards'
+  | 'spares'
+  | 'night'
+  | 'events'
+  | 'witch'
+  | 'myCard'
+  | 'myEvent';
 
 function fail(code: RoomErrorCode, message: string): DispatchResult {
   return { ok: false, error: { code, message } };
@@ -149,6 +160,7 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
       m.set('spares', sectionPath(code, 'spares'));
       m.set('night', sectionPath(code, 'night'));
       m.set('events', sectionPath(code, 'events'));
+      m.set('witch', sectionPath(code, 'witch'));
     } else {
       m.set('myCard', playerEntryPath(code, 'cards', myId));
       m.set('myEvent', playerEntryPath(code, 'events', myId));
@@ -210,6 +222,7 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
           sheriff: raw.get('sheriff'),
           night: raw.get('night'),
           events: raw.get('events'),
+          witch: raw.get('witch'),
         }
       : {
           meta: raw.get('meta'),

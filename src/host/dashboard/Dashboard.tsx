@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Button, PageShell } from '@/ui/components';
 import { CardOverlay } from './CardOverlay';
 import { ConfirmKillsSheet } from './ConfirmKillsSheet';
-import { lockLabel, type DashPlayer, type DashStatus } from './types';
+import { PotionTracker } from './PotionTracker';
+import { lockLabel, type DashPlayer, type DashPotions, type DashStatus, type PotionToggle } from './types';
 
 export interface DashboardProps {
   status: DashStatus;
@@ -17,6 +18,10 @@ export interface DashboardProps {
   onToggleKilled: (playerId: string) => void;
   onNightFalls: () => void;
   onLockIn: () => void;
+  /** The Witch's potions. Absent when the Witch is not in the deck (the block is then hidden). */
+  potions?: DashPotions;
+  /** Marks a potion used or available again. Required for the potion block to show. */
+  onTogglePotion?: PotionToggle;
 }
 
 const TITLES: Record<DashStatus, string> = {
@@ -26,7 +31,19 @@ const TITLES: Record<DashStatus, string> = {
 };
 
 /** Host dashboard: the player list, Killed toggles (unlocked night only), card overlay and the primary button. */
-export function Dashboard({ status, players, busy, error, onSheriff, onEndGame, onToggleKilled, onNightFalls, onLockIn }: DashboardProps) {
+export function Dashboard({
+  status,
+  players,
+  busy,
+  error,
+  onSheriff,
+  onEndGame,
+  onToggleKilled,
+  onNightFalls,
+  onLockIn,
+  potions,
+  onTogglePotion,
+}: DashboardProps) {
   const [open, setOpen] = useState<{ id: string; opener: HTMLElement } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const night = status === 'night';
@@ -83,6 +100,7 @@ export function Dashboard({ status, players, busy, error, onSheriff, onEndGame, 
           </>
         ) : null}
       </p>
+      {potions && onTogglePotion ? <PotionTracker potions={potions} onToggle={onTogglePotion} /> : null}
       {error ? (
         <p className="notice" role="alert">
           {error}

@@ -16,6 +16,8 @@
  * | dealt/night/day | endGame       | over    |
  * | over          | chooseNextHost  | lobby   |
  *
+ * `setPotionUsed` (dealt/night/day, Witch in the deck) only changes `witch`.
+ *
  * Every other action leaves `meta.status` unchanged.
  */
 import { buildDeck, deal as dealCards, normalizeSpecialRoles } from './deck';
@@ -23,7 +25,7 @@ import { fail } from './errors';
 import { getOwn, getOwnRecord, hasOwn, isPlainObject, isSafeId, safeKeys } from './ids';
 import { isNameTaken, normalizeName } from './names';
 import { MAX_PLAYERS } from './rules';
-import { checkStartRule, countedPlayerIds, emptyNight } from './state';
+import { checkStartRule, countedPlayerIds, emptyNight, freshWitch } from './state';
 import type {
   Action,
   ActionContext,
@@ -49,6 +51,7 @@ const isBoolean: FieldCheck = (v) => typeof v === 'boolean';
 const isNumber: FieldCheck = (v) => typeof v === 'number';
 const isArray: FieldCheck = (v) => Array.isArray(v);
 const isHostMode: FieldCheck = (v) => v === 'moderating' || v === 'playing';
+const isPotion: FieldCheck = (v) => v === 'heal' || v === 'poison';
 
 /** Allowed payload fields (besides `type` and `actorId`) for each action type. */
 const ACTION_FIELDS: Readonly<Record<ActionType, Readonly<Record<string, FieldCheck>>>> = {
@@ -67,6 +70,7 @@ const ACTION_FIELDS: Readonly<Record<ActionType, Readonly<Record<string, FieldCh
   confirmKills: {},
   undoConfirm: {},
   reveal: {},
+  setPotionUsed: { potion: isPotion, used: isBoolean },
   endGame: {},
   chooseNextHost: { newHostId: isSafeId },
 };
@@ -103,7 +107,7 @@ const STATUSES: readonly RoomStatus[] = ['lobby', 'dealt', 'night', 'day', 'over
 /** Shallow structural check of a state read from storage or the network. */
 function isRoomStateShape(state: unknown): state is RoomState {
   if (!isPlainObject(state)) return false;
-  const { meta, deck, players, cards, spares, sheriff, night, events } = state;
+  const { meta, deck, players, cards, spares, sheriff, night, events, witch } = state;
   return (
     isPlainObject(meta) &&
     isSafeId(meta.hostId) &&
@@ -120,7 +124,10 @@ function isRoomStateShape(state: unknown): state is RoomState {
     isPlainObject(night) &&
     isPlainObject(night.killed) &&
     typeof night.locked === 'boolean' &&
-    isPlainObject(events)
+    isPlainObject(events) &&
+    isPlainObject(witch) &&
+    typeof witch.healUsed === 'boolean' &&
+    typeof witch.poisonUsed === 'boolean'
   );
 }
 
@@ -285,6 +292,7 @@ const HANDLERS: HandlerMap = {
       sheriff: null,
       night: emptyNight(),
       events: {},
+      witch: freshWitch(),
     });
   },
 
@@ -355,6 +363,21 @@ const HANDLERS: HandlerMap = {
     return ok({ ...withStatus(state, 'day'), players, events });
   },
 
+  setPotionUsed(state, action) {
+    const bad = requireHost(state, action) ?? requireStatus(state, action, GAME_STATUSES);
+    if (bad) return bad;
+    // The deck configuration is fixed once dealt, so it says whether the Witch is
+    // in this game (with the Thief she may start among the spares and still come in).
+    if (!state.deck.specialRoles.includes('witch')) {
+      return fail('no-witch', 'The Witch is not in this game.');
+    }
+    const witch =
+      action.potion === 'heal'
+        ? { ...state.witch, healUsed: action.used }
+        : { ...state.witch, poisonUsed: action.used };
+    return ok({ ...state, witch });
+  },
+
   endGame(state, action) {
     const bad = requireHost(state, action) ?? requireStatus(state, action, GAME_STATUSES);
     if (bad) return bad;
@@ -377,6 +400,7 @@ const HANDLERS: HandlerMap = {
       sheriff: null,
       night: emptyNight(),
       events: {},
+      witch: freshWitch(),
     });
   },
 };

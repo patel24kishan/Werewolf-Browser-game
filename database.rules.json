@@ -114,6 +114,19 @@
             }
           }
         },
+        "witch": {
+          ".read": "auth != null && auth.uid === root.child('rooms/' + $code + '/meta/hostId').val()",
+          ".validate": "newData.hasChildren(['healUsed', 'poisonUsed'])",
+          "healUsed": {
+            ".validate": "newData.isBoolean()"
+          },
+          "poisonUsed": {
+            ".validate": "newData.isBoolean()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
         "$other": {
           ".validate": false
         }

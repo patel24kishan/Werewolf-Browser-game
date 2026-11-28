@@ -1194,6 +1194,77 @@ a:hover {
   outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
+/* Witch potion tracker (host dashboard only). State is shown as text + icon, never colour alone. */
+.potions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.potions__title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.potions__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.potion {
+  min-height: 48px;
+  min-width: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--gold);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  transition: background-color 150ms, color 150ms, opacity 150ms;
+}
+.potion:hover {
+  background: var(--surface-2);
+}
+.potion:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.potion__icon {
+  flex-shrink: 0;
+  color: var(--gold);
+}
+.potion__text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.potion__name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.potion__state {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gold);
+}
+.potion--used {
+  border-color: var(--surface-2);
+  background: var(--bg);
+  color: var(--text-3);
+}
+.potion--used:hover {
+  background: var(--bg);
+}
+.potion--used .potion__icon,
+.potion--used .potion__state {
+  color: var(--text-3);
+}
 .cardview {
   position: fixed;
   inset: 0;

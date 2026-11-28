@@ -128,6 +128,19 @@ describe.skipIf(!config)('database.rules.json on the live project', () => {
     expect(await player.read(p('players'))).toBeTruthy();
   });
 
+  it('keeps the Witch potion tracker host-only and well-formed', async () => {
+    await host.update({ [p('witch')]: { healUsed: true, poisonUsed: false } });
+    expect(await host.read(p('witch'))).toEqual({ healUsed: true, poisonUsed: false });
+    await expectDenied('reading witch', () => player.read(p('witch')));
+    await expectDenied('reading witch/healUsed', () => player.read(p('witch/healUsed')));
+    await expectDenied('writing witch', () => player.update({ [p('witch')]: { healUsed: false, poisonUsed: false } }));
+    await expectDenied('non-boolean potion', () => host.update({ [p('witch')]: { healUsed: 'yes', poisonUsed: false } }));
+    await expectDenied('unknown potion field', () =>
+      host.update({ [p('witch')]: { healUsed: true, poisonUsed: false, extra: true } }),
+    );
+    await host.update({ [p('witch')]: null });
+  });
+
   it('reveals: the host kills a player and writes their event', async () => {
     await host.update({
       [p(`players/${playerId}/alive`)]: false,

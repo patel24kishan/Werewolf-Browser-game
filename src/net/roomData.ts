@@ -14,6 +14,7 @@ import {
   DEFAULT_SHERIFF_ON,
   compareOrdinal,
   emptyNight,
+  freshWitch,
   getCardMix,
   getOwn,
   hasOwn,
@@ -34,6 +35,7 @@ import {
   type RoomState,
   type RoomStatus,
   type SpecialRoleId,
+  type WitchState,
 } from '@/game';
 import {
   META_FIELDS,
@@ -181,6 +183,13 @@ export function parseNight(raw: unknown): NightState {
   return { killed, locked: own(obj, 'locked') === true };
 }
 
+/** `witch`: each potion is used only when stored as exactly `true`; anything else reads as unused. */
+export function parseWitch(raw: unknown): WitchState {
+  const obj = asObject(raw);
+  if (!obj) return freshWitch();
+  return { healUsed: own(obj, 'healUsed') === true, poisonUsed: own(obj, 'poisonUsed') === true };
+}
+
 /** One `events/{id}`, or null unless it has a finite `killedAt`. */
 export function parseEvent(raw: unknown): AttackEvent | null {
   const obj = asObject(raw);
@@ -212,6 +221,7 @@ export interface RawRoom {
   readonly sheriff?: unknown;
   readonly night?: unknown;
   readonly events?: unknown;
+  readonly witch?: unknown;
 }
 
 /** Builds a `RoomState` from raw data, or null when `meta` is missing or unusable. Never throws. */
@@ -228,6 +238,7 @@ export function buildRoomState(raw: RawRoom): RoomState | null {
       sheriff: parseSheriff(raw.sheriff),
       night: parseNight(raw.night),
       events: parseEvents(raw.events),
+      witch: parseWitch(raw.witch),
     };
   } catch {
     return null; // e.g. a throwing getter on hostile input
@@ -254,6 +265,11 @@ export function encodeDeck(deck: DeckConfig): Record<string, unknown> {
   return { playerCount: deck.playerCount, specialRoles: [...deck.specialRoles] };
 }
 
+/** The stored form of `witch`: null (no node) while both potions are unused. */
+export function encodeWitch(witch: WitchState): Record<string, unknown> | null {
+  return witch.healUsed || witch.poisonUsed ? { healUsed: witch.healUsed, poisonUsed: witch.poisonUsed } : null;
+}
+
 /** The stored form of `players/{id}`. */
 export function encodePlayer(p: PlayerRecord): Record<string, unknown> {
   return { name: p.name, ready: p.ready, connected: p.connected, alive: p.alive };
@@ -273,7 +289,8 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
  *
  * Granularity: `meta/{field}`, whole `deck`, `players/{id}/{field}` (whole
  * record when added, `null` when removed), `cards/{id}`, whole `spares`,
- * `sheriff`, `night/locked`, `night/killed/{id}`, `events/{id}`.
+ * `sheriff`, `night/locked`, `night/killed/{id}`, `events/{id}`, whole `witch`
+ * (`null` once both potions are unused again).
  */
 export function diffRoomState(code: string, before: RoomState, after: RoomState): Record<string, unknown> {
   const writes: Record<string, unknown> = {};
@@ -326,6 +343,10 @@ export function diffRoomState(code: string, before: RoomState, after: RoomState)
     const a = getOwn(before.events, id);
     const b = getOwn(after.events, id);
     if (a?.killedAt !== b?.killedAt) writes[playerEntryPath(code, 'events', id)] = b ? { killedAt: b.killedAt } : null;
+  }
+
+  if (before.witch.healUsed !== after.witch.healUsed || before.witch.poisonUsed !== after.witch.poisonUsed) {
+    writes[sectionPath(code, 'witch')] = encodeWitch(after.witch);
   }
 
   return writes;

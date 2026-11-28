@@ -52,6 +52,10 @@ export function HostGame({ room, state, onOpenSheriff }: { room: Room; state: Ro
     }
   }
 
+  // Host-only potion tracker: shown only when the Witch is in this game's deck.
+  const witchInDeck = state.deck.specialRoles.includes('witch');
+  const potions = witchInDeck ? { healUsed: state.witch.healUsed, poisonUsed: state.witch.poisonUsed } : undefined;
+
   const status = state.meta.status;
   if (status === 'night' && state.night.locked) {
     return (
@@ -76,6 +80,13 @@ export function HostGame({ room, state, onOpenSheriff }: { room: Room; state: Ro
         onToggleKilled={(playerId) => void run({ type: 'toggleKilled', playerId }, "Couldn't change that. Try again.", false)}
         onNightFalls={() => void run({ type: 'startNight' }, "Couldn't start the night. Try again.")}
         onLockIn={() => void run({ type: 'confirmKills' }, "Couldn't lock in. Try again.")}
+        potions={potions}
+        // Not deduped by action type: Heal then Poison tapped quickly must both be sent.
+        onTogglePotion={
+          witchInDeck
+            ? (potion, used) => void run({ type: 'setPotionUsed', potion, used }, "Couldn't update the potion. Try again.", false)
+            : undefined
+        }
       />
       {ending ? (
         <EndGameSheet

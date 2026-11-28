@@ -9,7 +9,7 @@ export type * from './types';
 
 export { applyAction, parseAction } from './reducer';
 export { buildDeck, countRoles, deal, normalizeSpecialRoles, shuffle } from './deck';
-export { checkStartRule, countedPlayerIds, emptyNight, newRoomState } from './state';
+export { checkStartRule, countedPlayerIds, emptyNight, freshWitch, newRoomState } from './state';
 export { isNameTaken, nameKey, normalizeName } from './names';
 export { compareOrdinal, getOwn, hasOwn, isSafeId } from './ids';
 export {
