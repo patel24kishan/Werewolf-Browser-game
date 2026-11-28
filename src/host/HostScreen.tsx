@@ -6,6 +6,7 @@ import { joinErrorMessage } from '@/join/joinErrors';
 import { isRoomCode } from '@/net';
 import { PlayerView } from '@/play/PlayerView';
 import { Button, PageShell } from '@/ui/components';
+import { saveLastHostRoom } from '@/ui/lastHostRoom';
 import { useRoom } from '@/ui/useRoom';
 import { EndGameSheet } from './gameover/EndGameSheet';
 import { GameOverHost } from './gameover/GameOverHost';
@@ -56,6 +57,12 @@ export function HostScreen() {
   useEffect(() => {
     if (notHost && code) router.replace(`/play?code=${code}`);
   }, [notHost, code, router]);
+
+  // Remember this room on the phone so Start can offer "Rejoin game" after the browser was closed.
+  const confirmedHost = view !== null && view.loaded && state !== null && view.isHost;
+  useEffect(() => {
+    if (confirmedHost && code) saveLastHostRoom(code);
+  }, [confirmedHost, code]);
 
   const inLobby = state?.meta.status === 'lobby';
   useEffect(() => {

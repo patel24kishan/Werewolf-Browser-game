@@ -1904,3 +1904,10 @@ a:hover {
     transition: none !important;
   }
 }
+
+/* Room code inside a button label (Start's "Rejoin game XXXX"), styled like the code pill. */
+.btn__code {
+  color: var(--gold);
+  font-weight: 600;
+  letter-spacing: 2px;
+}

@@ -443,6 +443,17 @@ export class MemoryBackend implements RoomBackend, VisitCounter {
   // ----- RoomBackend -------------------------------------------------------
 
   /** The per-tab guest id: injected, else kept in sessionStorage, else generated. */
+  /** The guest id this tab already has (injected, cached or stored), else null. Never creates one. */
+  async currentUserId(): Promise<string | null> {
+    if (this.guestId !== null) return this.guestId;
+    try {
+      const stored = this.storage?.getItem(GUEST_ID_STORAGE_KEY) ?? null;
+      return isSafeId(stored) ? stored : null;
+    } catch {
+      return null;
+    }
+  }
+
   async signIn(): Promise<string> {
     if (this.guestId !== null) return this.guestId;
     let id: string | null = null;

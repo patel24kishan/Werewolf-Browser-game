@@ -165,6 +165,13 @@ export class FirebaseBackend implements RoomBackend, VisitCounter {
     return this.signInPromise;
   }
 
+  /** The persisted guest's uid, or null when this device has none. Never signs in. */
+  async currentUserId(): Promise<string | null> {
+    const { auth } = this.init();
+    const user = await this.currentUser(auth);
+    return user && isSafeId(user.uid) ? user.uid : null;
+  }
+
   private async doSignIn(): Promise<string> {
     const { auth } = this.init();
     const user = (await this.currentUser(auth)) ?? (await signInAnonymously(auth)).user;

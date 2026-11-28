@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { createRoom, getBackend } from '@/net';
 import { HelpButton } from '@/guide/HelpButton';
 import { Button, PageShell, TopBar } from '@/ui/components';
+import { saveLastHostRoom } from '@/ui/lastHostRoom';
+import { useRejoinableRoom } from '@/ui/useRejoinableRoom';
 import { backendErrorMessage } from '@/ui/useRoom';
 import { VisitsPill } from './VisitsPill';
 
@@ -13,6 +15,7 @@ export function StartScreen() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const rejoinCode = useRejoinableRoom();
 
   async function create() {
     if (busy) return;
@@ -22,6 +25,7 @@ export function StartScreen() {
       const backend = getBackend();
       const hostId = await backend.signIn();
       const code = await createRoom(backend, hostId);
+      saveLastHostRoom(code);
       router.push(`/host?code=${code}`);
     } catch (e) {
       setError(backendErrorMessage(e));
@@ -47,6 +51,11 @@ export function StartScreen() {
           <p className="notice" role="alert">
             {error}
           </p>
+        ) : null}
+        {rejoinCode ? (
+          <Button variant="surface" onClick={() => router.push(`/host?code=${rejoinCode}`)}>
+            Rejoin game <span className="btn__code">{rejoinCode}</span>
+          </Button>
         ) : null}
         <Button busy={busy} busyLabel="Creating…" onClick={() => void create()}>
           Create session

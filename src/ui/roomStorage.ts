@@ -10,6 +10,7 @@
  *   they hold this code (for B2's saved "last room" code).
  */
 import { isRoomCode } from '@/net';
+import { LAST_HOST_ROOM_KEY } from './lastHostRoom';
 import { sheriffStepKey } from '@/host/sheriff/sheriffStep';
 
 type StorageKind = 'session' | 'local';
@@ -19,8 +20,8 @@ export const PER_ROOM_KEYS: ReadonlyArray<{ readonly storage: StorageKind; reado
   { storage: 'session', key: sheriffStepKey },
 ];
 
-/** Fixed keys whose stored value is a room code (none yet; B2 registers its last-room key here). */
-export const ROOM_CODE_KEYS: ReadonlyArray<{ readonly storage: StorageKind; readonly key: string }> = [];
+/** Fixed keys whose stored value is a room code (B2's last hosted room, behind Rejoin game on Start). */
+export const ROOM_CODE_KEYS: ReadonlyArray<{ readonly storage: StorageKind; readonly key: string }> = [{ storage: 'local', key: LAST_HOST_ROOM_KEY }];
 
 function storageOf(kind: StorageKind): Storage | null {
   try {

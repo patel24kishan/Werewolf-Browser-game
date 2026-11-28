@@ -27,6 +27,13 @@ export interface RoomBackend {
   signIn(): Promise<string>;
 
   /**
+   * The guest id this device already has, or `null`, WITHOUT creating a guest
+   * (unlike `signIn`). Lets a screen check ownership of a remembered room before
+   * anyone chose to play. Optional: a backend without it counts as `null`.
+   */
+  currentUserId?(): Promise<string | null>;
+
+  /**
    * Atomically creates `rooms/{code}/meta` with `meta` only if it does not exist.
    * Resolves `true` only when this call created it, `false` when the code is taken.
    * Rejects (`invalid-code`) when `code` does not match `ROOM_CODE_PATTERN`.
