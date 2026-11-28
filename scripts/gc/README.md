@@ -47,7 +47,7 @@ generate a new one and update the secret.
 ## Running by hand
 
 ```sh
-npm install --prefix scripts/gc --no-save --no-package-lock --ignore-scripts firebase-admin@13
+npm ci --prefix scripts/gc --ignore-scripts   # exact versions from scripts/gc/package-lock.json
 FIREBASE_SERVICE_ACCOUNT="$(cat key.json)" FIREBASE_DATABASE_URL=https://... node scripts/gc/run.mjs --dry-run
 ```
 

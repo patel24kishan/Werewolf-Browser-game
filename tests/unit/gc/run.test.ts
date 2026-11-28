@@ -66,7 +66,8 @@ describe('runGc', () => {
     expect(updates).toEqual([{ IDLE: null, OLD1: null }]);
     expect(deleted).toEqual([['h2']]); // h1 and p1 are in a live room; fresh signed in yesterday
     expect(result).toMatchObject({ staleRooms: ['IDLE', 'OLD1'], guestsScanned: 4, staleGuests: 1, guestsDeleted: 1 });
-    expect(lines.join('\n')).toContain('IDLE OLD1');
+    expect(lines.join('\n')).toContain('2 idle for over 12h');
+    for (const code of ['IDLE', 'OLD1']) expect(lines.join('\n')).not.toContain(code); // logs may be public
     for (const uid of ['h1', 'h2', 'p1', 'fresh']) expect(lines.join('\n')).not.toContain(uid);
   });
 

@@ -36,10 +36,12 @@ jobs:
           node-version: 24
 
       # Only the Admin SDK, into scripts/gc/node_modules (not the app's
-      # dependencies, and nothing is saved). No install scripts run, and no
-      # secret is in the environment of this step.
-      - name: Install firebase-admin
-        run: npm install --prefix scripts/gc --no-save --no-package-lock --ignore-scripts --no-audit --no-fund firebase-admin@13
+      # dependencies). Exact versions come from the committed
+      # scripts/gc/package-lock.json, so the code that later sees the admin key
+      # cannot change between runs. No install scripts run, and no secret is in
+      # the environment of this step.
+      - name: Install firebase-admin (locked)
+        run: npm ci --prefix scripts/gc --ignore-scripts --no-audit --no-fund
 
       - name: Delete idle rooms and stale guests
         env:

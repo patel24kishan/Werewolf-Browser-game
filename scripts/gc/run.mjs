@@ -40,7 +40,8 @@ export async function runGc({ db, auth, now = Date.now(), dryRun = false, log = 
   const rooms = (await roomsRef.get()).val() ?? {};
   const roomCount = rooms && typeof rooms === 'object' ? Object.keys(rooms).length : 0;
   const stale = staleRooms(rooms, now);
-  log(`${prefix} ${roomCount} room(s), ${stale.length} idle for over 12h${stale.length ? `: ${stale.join(' ')}` : ''}`);
+  // Counts only: Actions logs may be public, and a room code is enough to enter a lobby.
+  log(`${prefix} ${roomCount} room(s), ${stale.length} idle for over 12h`);
   if (!dryRun && stale.length > 0) {
     // Relative keys on the /rooms ref: a code can only ever name rooms/{code}.
     await roomsRef.update(Object.fromEntries(stale.map((code) => [code, null])));

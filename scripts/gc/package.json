@@ -1,0 +1,9 @@
+{
+  "name": "werewolf-gc",
+  "private": true,
+  "description": "Dependencies for the room cleanup job (installed only in CI with npm ci).",
+  "type": "module",
+  "dependencies": {
+    "firebase-admin": "14.5.1"
+  }
+}
