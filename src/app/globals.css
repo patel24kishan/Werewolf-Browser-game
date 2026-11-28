@@ -1771,3 +1771,136 @@ a:hover {
     animation: none;
   }
 }
+
+/* Setup help dropdown (E7) */
+.shelp {
+  border: 2px solid var(--surface-2);
+  border-radius: 14px;
+  background: var(--surface);
+  margin-top: 8px;
+  overflow: hidden;
+}
+.shelp__head {
+  min-height: 52px;
+  width: 100%;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+}
+.shelp__icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  color: var(--gold);
+  background: var(--selected-bg);
+}
+.shelp__chev {
+  flex-shrink: 0;
+  transition: transform 180ms;
+}
+.shelp[data-open='true'] .shelp__chev--head {
+  transform: rotate(180deg);
+}
+.shelp__chev--side,
+.shelp__topic[aria-expanded='false'] .shelp__chev {
+  transform: rotate(-90deg);
+}
+.shelp__panel {
+  border-top: 2px solid var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 4px;
+}
+.shelp__topic {
+  min-height: 48px;
+  width: 100%;
+  padding: 8px 16px;
+  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  font-size: 15px;
+  color: var(--text);
+  background: transparent;
+}
+.shelp__topic[aria-expanded='true'] {
+  background: var(--surface-2);
+}
+.shelp__topic--guide {
+  color: var(--gold);
+  font-weight: 700;
+}
+.shelp__head:focus-visible,
+.shelp__topic:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -4px;
+}
+.shelp__body {
+  padding: 10px 16px 12px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.shelp__body p {
+  margin: 0 0 8px;
+}
+.shelp__roles {
+  list-style: none;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.shelp__role {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.shelp__role img {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+.shelp__role b {
+  display: block;
+  color: var(--text);
+}
+.shelp__power {
+  display: block;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.shelp__table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: center;
+}
+.shelp__table th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+  padding: 6px 4px;
+}
+.shelp__table td {
+  padding: 8px 4px;
+  border-top: 1px solid var(--surface-2);
+}
+.shelp__table tr[aria-current='true'] td {
+  color: var(--gold);
+  font-weight: 700;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shelp__chev {
+    transition: none !important;
+  }
+}

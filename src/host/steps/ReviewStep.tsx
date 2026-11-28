@@ -2,6 +2,7 @@
 import type { SpecialRoleId } from '@/game';
 import { Button, CheckIcon, PageShell, TopBar } from '@/ui/components';
 import { reviewDeck } from '../deckInfo';
+import { SetupHelp } from './SetupHelp';
 
 export interface ReviewStepProps {
   playerCount: number;
@@ -51,6 +52,7 @@ export function ReviewStep({ playerCount, specialRoles, werewolves, onEdit, onCo
             <CheckIcon />
             {review.summary}
           </p>
+          <SetupHelp playerCount={playerCount} deckRoles={review.rows.map((r) => r.role)} />
         </>
       ) : (
         <p className="notice" role="alert">

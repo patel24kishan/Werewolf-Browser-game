@@ -4,6 +4,7 @@ import { MAX_PLAYERS, MIN_PLAYERS, SPECIAL_ROLE_IDS, getRole, type SpecialRoleId
 import { Button, PageShell, TopBar } from '@/ui/components';
 import { reviewDeck } from '../deckInfo';
 import { CardMixBox } from './CardMixBox';
+import { SetupHelp } from './SetupHelp';
 
 export interface RolesStepProps {
   code: string;
@@ -126,6 +127,7 @@ export function RolesStep({
           </span>
           <span className="switch" aria-hidden="true" />
         </button>
+        <SetupHelp playerCount={playerCount} />
         {problem || error ? (
           <p className="notice" role="alert">
             {problem ?? error}
