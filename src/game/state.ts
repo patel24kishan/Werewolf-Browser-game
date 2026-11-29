@@ -63,6 +63,7 @@ export function newRoomState(hostId: PlayerId, createdAt: number): StateResult {
       events: {},
       witch: freshWitch(),
       thief: freshThief(),
+      reveal: null,
     },
   };
 }

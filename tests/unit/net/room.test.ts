@@ -135,6 +135,8 @@ describe('room service', () => {
       'rooms/K7QX/meta/lastActive': SERVER_TIMESTAMP,
       // B3: the deck has the Thief, so the first reveal also ends the Thief's turn.
       'rooms/K7QX/thief/done': true,
+      // A1: the shared countdown record, timed by the server's clock.
+      'rooms/K7QX/reveal': { at: SERVER_TIMESTAMP, victims: ['p2'] },
     });
     const victim = players.get('p2')!.room;
     await until(victim, (v) => v.state?.events.p2?.killedAt === NOW, 'victim event');
@@ -150,7 +152,7 @@ describe('room service', () => {
       expect(view.isHost).toBe(false);
       expect(view.state!.cards).toEqual({ [id]: dealt.cards[id] });
       expect(view.state!.spares).toEqual([]);
-      const allowed = ['meta', 'deck', 'players', 'sheriff', `cards/${id}`, `events/${id}`].map((s) => `rooms/K7QX/${s}`);
+      const allowed = ['meta', 'deck', 'players', 'sheriff', 'reveal', `cards/${id}`, `events/${id}`].map((s) => `rooms/K7QX/${s}`);
       expect([...new Set(rec.observedPaths)].sort()).toEqual(allowed.sort());
     }
   });

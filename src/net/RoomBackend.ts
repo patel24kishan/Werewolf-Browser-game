@@ -65,6 +65,16 @@ export interface RoomBackend {
   remove(path: string): Promise<void>;
 
   /**
+   * Listens to this client's estimate of the server clock: `onOffset` gets the
+   * number of ms to add to `Date.now()` to get the database's time (the clock
+   * `SERVER_TIMESTAMP` writes), once as soon as it is known and again whenever
+   * it changes (e.g. after a reconnect). Lets every phone time the reveal
+   * countdown (bugfix A1) from the same server instant. Optional: a backend
+   * without it counts as an offset of 0.
+   */
+  subscribeServerTimeOffset?(onOffset: (offsetMs: number) => void): Unsubscribe;
+
+  /**
    * Queues `value` to be written at `path` when this client disconnects (tab
    * closed, crashed or offline). Resolves once the backend has registered it.
    */

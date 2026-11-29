@@ -238,6 +238,26 @@ describe.skipIf(!config)('database.rules.json on the live project', () => {
     await expectDenied("reading another player's event", () => late.read(p(`events/${playerId}`)));
   });
 
+  it('shares the reveal record (A1): everyone in the room reads it, only the host writes it', async () => {
+    await host.update({ [p('reveal')]: { at: SERVER_TIMESTAMP, victims: [playerId] } });
+    const stored = (await player.read(p('reveal'))) as { at: unknown; victims: unknown };
+    expect(typeof stored.at).toBe('number');
+    expect(stored.victims).toEqual([playerId]);
+    expect(await late.read(p('reveal'))).toEqual(stored);
+    await host.update({ [p('reveal')]: { at: SERVER_TIMESTAMP } }); // nobody died
+    await expectDenied('player writing the reveal', () => player.update({ [p('reveal')]: { at: SERVER_TIMESTAMP, victims: [OTHER] } }));
+    await expectDenied('player editing the victims', () => player.update({ [p('reveal/victims')]: [lateId] }));
+    await expectDenied('player deleting the reveal', () => player.remove(p('reveal')));
+    await expectDenied('reveal without a time', () => host.update({ [p('reveal')]: { victims: [playerId] } }));
+    await expectDenied('future-dated reveal', () => host.update({ [p('reveal')]: { at: Date.now() + 24 * 60 * 60 * 1000 } }));
+    await expectDenied('reveal with a role', () => host.update({ [p('reveal')]: { at: SERVER_TIMESTAMP, role: 'werewolf' } }));
+    await expectDenied('reveal victim that is not an id', () => host.update({ [p('reveal')]: { at: SERVER_TIMESTAMP, victims: ['a b'] } }));
+    await expectDenied('reveal with more victims than seats', () =>
+      host.update({ [p('reveal')]: { at: SERVER_TIMESTAMP, victims: Array.from({ length: 19 }, (_, i) => `v${i}`) } }),
+    );
+    await host.update({ [p('reveal')]: null });
+  });
+
   it('stops the player from un-dying, cheating or becoming host', async () => {
     await expectDenied('self-resurrection', () => player.update({ [p(`players/${playerId}/alive`)]: true }));
     await expectDenied('rewriting own record as alive', () =>

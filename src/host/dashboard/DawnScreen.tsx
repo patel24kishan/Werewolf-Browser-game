@@ -12,9 +12,12 @@ export interface DawnScreenProps {
 }
 
 function note(victims: string[]): string {
-  if (victims.length === 0) return 'Nobody was killed tonight. No phone will react.';
-  if (victims.length === 1) return `${victims[0]}'s phone will shake and show the werewolf attack.`;
-  return `${victims.length} phones will shake and show the werewolf attack.`;
+  // A1: every phone counts down 3, 2, 1 together, then shows the result.
+  if (victims.length === 0) return 'Every phone counts down, then shows "Everyone survived the night".';
+  if (victims.length === 1) {
+    return `Every phone counts down, then shows ${victims[0]}. ${victims[0]}'s phone then shakes and shows the werewolf attack.`;
+  }
+  return `Every phone counts down, then shows the ${victims.length} names. Their phones then shake and show the werewolf attack.`;
 }
 
 /** Dawn: the kills are locked; say the line aloud, then press Reveal. */

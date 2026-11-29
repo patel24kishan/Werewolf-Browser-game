@@ -15,20 +15,23 @@ export interface AttackPlayback {
 /**
  * Plays the attack once per `killedAt`. The seen timestamp lives in sessionStorage
  * so a reload shows the dead state directly. Haptics fire only here.
+ *
+ * While `hold` is true (bugfix A1: the reveal countdown covers the screen) the
+ * attack waits, unseen; it plays as soon as `hold` turns false.
  */
-export function useAttackPlayback(code: string, playerId: string, killedAt: number | undefined): AttackPlayback {
+export function useAttackPlayback(code: string, playerId: string, killedAt: number | undefined, hold = false): AttackPlayback {
   const [state, setState] = useState<AttackPlayback>({
     playing: false,
     strong: false,
   });
 
   useEffect(() => {
-    if (killedAt === undefined || readSeen(code, playerId) === killedAt) return;
+    if (hold || killedAt === undefined || readSeen(code, playerId) === killedAt) return;
     writeSeen(code, playerId, killedAt);
     const vibrated = triggerAttackFeedback();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-off reaction to the attack event arriving
     setState({ playing: true, strong: !vibrated });
-  }, [code, playerId, killedAt]);
+  }, [code, playerId, killedAt, hold]);
 
   const { playing } = state;
   useEffect(() => {

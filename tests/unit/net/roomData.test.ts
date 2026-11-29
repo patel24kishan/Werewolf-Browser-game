@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, newRoomState, type Action, type RoomState } from '@/game';
-import { buildRoomState, diffRoomState } from '@/net';
+import { SERVER_TIMESTAMP, buildRoomState, diffRoomState } from '@/net';
 import { encodeDeck, encodeMeta, encodeWitch, parseDeck, parseMeta, parsePlayers, parseSpares, parseWitch } from '@/net/roomData';
 
 const CODE = 'K7QX';
@@ -63,6 +63,7 @@ describe('buildRoomState (untrusted data)', () => {
       events: { p1: { killedAt: 5 } },
       witch: { healUsed: false, poisonUsed: true },
       thief: { done: false, by: null },
+      reveal: null,
     });
     expect(Object.keys(state!.players)).toEqual(['p1']);
     expect(({} as Record<string, unknown>).name).toBeUndefined();
@@ -158,6 +159,8 @@ describe('diffRoomState', () => {
       'rooms/K7QX/events/p2': { killedAt: 1234 },
       // B3: the lobby has the Thief, so the first reveal also ends the Thief's turn.
       'rooms/K7QX/thief/done': true,
+      // A1: the shared countdown record, timed by the server's clock.
+      'rooms/K7QX/reveal': { at: SERVER_TIMESTAMP, victims: ['p2'] },
     });
   });
 

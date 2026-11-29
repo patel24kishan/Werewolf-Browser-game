@@ -37,6 +37,7 @@ export {
 } from './room';
 export {
   HOST_ONLY_SECTIONS,
+  MAX_REVEAL_VICTIMS,
   META_ACTIVITY_FIELD,
   META_HOST_ONLINE_FIELD,
   PLAYER_ACTIVITY_FIELD,
@@ -59,7 +60,7 @@ export {
   type RoomSection,
   type ThiefField,
 } from './paths';
-export { buildRoomState, diffRoomState, parseHostOnline, type RawRoom } from './roomData';
+export { buildRoomState, diffRoomState, encodeReveal, parseHostOnline, parseReveal, type RawRoom } from './roomData';
 export { SERVER_TIMESTAMP, isServerTimestamp, parsePath, type JsonValue } from './tree';
 export { getBackend, getVisitCounter, readFirebaseConfig } from './backend';
 export { VISITS_PATH, parseVisitCount, type VisitCounter } from './stats';

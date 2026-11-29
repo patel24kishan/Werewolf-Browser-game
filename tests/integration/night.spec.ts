@@ -100,7 +100,7 @@ test('night: toggle, confirm, undo, confirm, reveal; only the victim sees the at
   await expect(host.getByRole('checkbox', { name: 'Killed: Farah' })).toBeChecked();
   await host.getByRole('button', { name: 'Lock in 1 kill' }).click();
   await host.getByRole('dialog').getByRole('button', { name: 'Lock in', exact: true }).click();
-  await expect(host.getByText("Farah's phone will shake and show the werewolf attack.")).toBeVisible();
+  await expect(host.getByText("Every phone counts down, then shows Farah. Farah's phone then shakes and shows the werewolf attack.")).toBeVisible();
 
   // Nothing reaches the players before Reveal.
   await expect(farah.getByRole('heading', { name: 'The wolves got you' })).toHaveCount(0);
@@ -109,6 +109,15 @@ test('night: toggle, confirm, undo, confirm, reveal; only the victim sees the at
   await host.screenshot({ path: `${EVIDENCE}/dawn-reveal.png` });
 
   await host.getByRole('button', { name: 'Reveal' }).click();
+
+  // A1: every phone counts down 3, 2, 1 and then names the victim; the victim's
+  // attack (and its vibration) waits until that countdown is closed.
+  for (const p of [farah, ...bystanders]) {
+    await expect(p.getByRole('dialog').getByText('Killed tonight')).toBeVisible({ timeout: 8000 });
+    await expect(p.getByRole('dialog').getByText('Farah')).toBeVisible();
+  }
+  expect(await vibrations(farah)).toBe(0);
+  await farah.getByRole('dialog').getByRole('button', { name: 'Continue' }).click();
 
   await expect(farah.getByRole('heading', { name: 'The wolves got you' })).toBeVisible();
   await expect.poll(() => vibrations(farah)).toBe(1);

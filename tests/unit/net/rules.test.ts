@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { DEALT_ROLE_IDS, MAX_PLAYERS, MIN_PLAYERS, MIN_WEREWOLVES, NAME_MAX_LENGTH, SPECIAL_ROLE_IDS, maxWerewolves } from '@/game';
 import { ALPHABET, ROOM_SECTIONS } from '@/net';
-import { META_ACTIVITY_FIELD, META_FIELDS, META_HOST_ONLINE_FIELD, PLAYER_ACTIVITY_FIELD, PLAYER_FIELDS } from '@/net/paths';
+import { MAX_REVEAL_VICTIMS, META_ACTIVITY_FIELD, META_FIELDS, META_HOST_ONLINE_FIELD, PLAYER_ACTIVITY_FIELD, PLAYER_FIELDS } from '@/net/paths';
 
 type RuleNode = { [key: string]: RuleNode | string | boolean };
 
@@ -292,6 +292,36 @@ describe('database.rules.json', () => {
       if (typeof r.expr !== 'string') continue;
       expect(r.expr).not.toMatch(/newData[^&|]*meta\/hostId/);
     }
+  });
+
+  it('lets everyone in the room read the reveal record (A1), and only the host write it', () => {
+    const reveal = node('rooms', '$code', 'reveal');
+    expect(rule(reveal, '.read')).toBe('auth != null');
+    // No write rule anywhere under it: only the room-level host write.
+    for (const r of allRules(reveal)) expect(r.kind, r.at).not.toBe('.write');
+    expect(rule(room, '.write')).toBe(`auth != null && ${HOST}`);
+    // And no other read under it (nothing more, nothing less than meta).
+    for (const r of allRules(reveal)) if (r.kind === '.read') expect(r.at).toBe('');
+  });
+
+  it('keeps the reveal record to a server time and a bounded list of safe ids, nothing else (A1)', () => {
+    const reveal = node('rooms', '$code', 'reveal');
+    expect(Object.keys(reveal).sort()).toEqual(['$other', '.read', '.validate', 'at', 'victims']);
+    expect(rule(reveal, '.validate')).toBe("newData.hasChildren(['at'])");
+    expect(node('rooms', '$code', 'reveal', 'at')).toEqual({ '.validate': 'newData.isNumber() && newData.val() <= now + 300000' });
+    expect(rule(node('rooms', '$code', 'reveal', '$other'), '.validate')).toBe(false);
+    const victims = node('rooms', '$code', 'reveal', 'victims');
+    expect(Object.keys(victims).sort()).toEqual(['$i', '.validate']);
+    expect(rule(victims, '.validate')).toBe('newData.hasChildren()');
+    const item = rule(node('rooms', '$code', 'reveal', 'victims', '$i'), '.validate') as string;
+    expect(item).toContain('newData.isString() && newData.val().length <= 128 && newData.val().matches(/^[A-Za-z0-9_-]+$/)');
+    // The index pattern allows exactly one entry per seat: 0 … MAX_REVEAL_VICTIMS - 1.
+    const index = new RegExp(/\$i\.matches\(\/(.+?)\/\)/.exec(item)![1]);
+    for (let i = 0; i < MAX_REVEAL_VICTIMS; i++) expect(index.test(String(i)), String(i)).toBe(true);
+    for (const bad of [String(MAX_REVEAL_VICTIMS), '01', '-1', '100', 'x']) expect(index.test(bad), bad).toBe(false);
+    // Never a role: no role id appears anywhere in its rules.
+    const text = JSON.stringify(reveal);
+    for (const role of DEALT_ROLE_IDS) expect(text).not.toContain(`'${role}'`);
   });
 
   it('validates every keyed id', () => {

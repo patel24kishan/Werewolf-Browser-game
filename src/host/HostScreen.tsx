@@ -5,6 +5,7 @@ import { suggestedWerewolves, type HostMode, type PlayerId, type SpecialRoleId }
 import { joinErrorMessage } from '@/join/joinErrors';
 import { isRoomCode } from '@/net';
 import { PlayerView } from '@/play/PlayerView';
+import { RevealCountdown } from '@/play/RevealCountdown';
 import { thiefTurnFor } from '@/play/ThiefTurn';
 import { Button, PageShell } from '@/ui/components';
 import { saveLastHostRoom } from '@/ui/lastHostRoom';
@@ -99,17 +100,23 @@ export function HostScreen() {
       <SheriffHost room={room} state={state} code={code}>
         {(openSheriff) => (
           <>
-            <PlayerView
-              name={me.name}
-              code={code}
-              role={myCard.role}
-              playerId={view.myId}
-              alive={me.alive}
-              killedAt={killedAt}
-              isSheriff={state.sheriff === view.myId}
-              thiefTurn={thiefTurnFor(state, view.myId, room)}
-              actions={[...(openSheriff ? [{ label: 'Sheriff', onClick: openSheriff }] : []), { label: 'End game', onClick: () => setEndOpen(true) }]}
-            />
+            {/* A1: a playing host is a player, so it sees the reveal countdown like everyone. */}
+            <RevealCountdown state={state} offsetMs={view.serverTimeOffset}>
+              {(covered) => (
+                <PlayerView
+                  name={me.name}
+                  code={code}
+                  role={myCard.role}
+                  playerId={view.myId}
+                  alive={me.alive}
+                  killedAt={killedAt}
+                  isSheriff={state.sheriff === view.myId}
+                  thiefTurn={thiefTurnFor(state, view.myId, room)}
+                  holdAttack={covered}
+                  actions={[...(openSheriff ? [{ label: 'Sheriff', onClick: openSheriff }] : []), { label: 'End game', onClick: () => setEndOpen(true) }]}
+                />
+              )}
+            </RevealCountdown>
             {endOpen ? (
               <EndGameSheet
                 onCancel={() => setEndOpen(false)}

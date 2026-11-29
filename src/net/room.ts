@@ -3,8 +3,8 @@
  * `dispatch(action)`, which runs the rules core and writes the result.
  *
  * - **Least privilege.** Until `meta` says this client is the host, it listens
- *   only to `meta`, `deck`, `players`, `sheriff`, its own `cards/{myId}` and its
- *   own `events/{myId}`. Only the host listens to `cards`, `spares`, `night`,
+ *   only to `meta`, `deck`, `players`, `sheriff`, `reveal` (A1), its own
+ *   `cards/{myId}` and its own `events/{myId}`. Only the host listens to `cards`, `spares`, `night`,
  *   `witch`, `thief` and `events` as a whole. When `meta.hostId` changes
  *   (handover), the listeners are swapped and the host-only data is dropped
  *   from the old host's view.
@@ -42,6 +42,10 @@
  *   host as away). Ending the session cancels it before deleting the room.
  *   Like the stamps, the flag is not part of `RoomState`: `RoomView.hostOnline`
  *   exposes it.
+ * - **Reveal countdown** (bugfix A1). Everyone (host and players) listens to
+ *   `reveal`, the shared record the host's reveal writes with the server's
+ *   clock, and `RoomView.serverTimeOffset` carries the backend's estimate of
+ *   that clock, so every phone can count down from the same instant.
  */
 import {
   applyAction,
@@ -105,6 +109,12 @@ export interface RoomView {
    */
   readonly hostOnline: boolean | null;
   /**
+   * Ms to add to `Date.now()` to get the database's clock (the time
+   * `SERVER_TIMESTAMP` writes, e.g. `state.reveal.at`). 0 until the backend
+   * reports it, or when it cannot (bugfix A1).
+   */
+  readonly serverTimeOffset: number;
+  /**
    * The room as this client may see it, or null when it does not exist. For a
    * player, `cards` and `events` hold only its own entry, and `night` and
    * `witch` are always empty (both potions unused). `spares` and `thief` are
@@ -162,6 +172,7 @@ type SourceKey =
   | 'events'
   | 'witch'
   | 'thief'
+  | 'reveal'
   | 'myCard'
   | 'myEvent'
   | 'myThief'
@@ -194,7 +205,18 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
   const loadWaiters: Array<(view: RoomView) => void> = [];
   let isHost = false;
   let closed = false;
-  let view: RoomView = { code, myId, loaded: false, exists: false, isHost: false, hostOnline: null, state: null };
+  let view: RoomView = {
+    code,
+    myId,
+    loaded: false,
+    exists: false,
+    isHost: false,
+    hostOnline: null,
+    serverTimeOffset: 0,
+    state: null,
+  };
+  let serverTimeOffset = 0;
+  let stopOffset: Unsubscribe | null = null;
   let queue: Promise<unknown> = Promise.resolve();
   let presence: Promise<DisconnectHandle | null> | null = null;
   let asserting = false;
@@ -211,6 +233,7 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
       ['deck', sectionPath(code, 'deck')],
       ['players', sectionPath(code, 'players')],
       ['sheriff', sectionPath(code, 'sheriff')],
+      ['reveal', sectionPath(code, 'reveal')],
     ]);
     if (host) {
       m.set('cards', sectionPath(code, 'cards'));
@@ -305,6 +328,7 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
           events: raw.get('events'),
           witch: raw.get('witch'),
           thief: raw.get('thief'),
+          reveal: raw.get('reveal'),
         }
       : {
           meta: raw.get('meta'),
@@ -315,6 +339,7 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
           events: event == null ? null : { [myId]: event },
           spares: raw.get('mySpares'),
           thief: raw.get('myThief'),
+          reveal: raw.get('reveal'),
         };
     return buildRoomState(input);
   }
@@ -323,7 +348,7 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
     const state = rebuildState();
     const loaded = [...listeners.keys()].every((k) => OPTIONAL_SOURCES.has(k) || delivered.has(k));
     const hostOnline = state === null ? null : parseHostOnline(raw.get('meta'));
-    view = { code, myId, loaded, exists: state !== null, isHost: isHost && state !== null, hostOnline, state };
+    view = { code, myId, loaded, exists: state !== null, isHost: isHost && state !== null, hostOnline, serverTimeOffset, state };
     if (loaded) for (const resolve of loadWaiters.splice(0)) resolve(view);
     for (const listener of [...viewListeners]) {
       try {
@@ -534,6 +559,19 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
 
   syncListeners();
 
+  // A1: the server clock estimate. Optional on the backend; a failure leaves it at 0.
+  try {
+    stopOffset =
+      backend.subscribeServerTimeOffset?.((offsetMs) => {
+        if (closed || typeof offsetMs !== 'number' || !Number.isFinite(offsetMs) || offsetMs === serverTimeOffset) return;
+        serverTimeOffset = offsetMs;
+        refresh();
+      }) ?? null;
+  } catch {
+    stopOffset = null;
+  }
+  if (closed) stopOffset?.();
+
   return {
     code,
     myId,
@@ -552,6 +590,8 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
       closed = true;
       for (const entry of listeners.values()) entry.unsubscribe?.();
       listeners.clear();
+      stopOffset?.();
+      stopOffset = null;
       viewListeners.clear();
       for (const resolve of loadWaiters.splice(0)) resolve(view);
     },

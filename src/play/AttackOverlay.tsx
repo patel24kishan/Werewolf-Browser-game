@@ -13,15 +13,17 @@ export interface AttackOverlayProps {
   killedAt?: number;
   /** A calm line above the card (e.g. the game is over). */
   notice?: string;
+  /** True while the reveal countdown covers the screen: the attack waits for it (A1). */
+  holdAttack?: boolean;
 }
 
 /**
  * The victim's screen: claw slashes and a red flash once, then the persistent dead state
  * (card face up, marked with claws). Reduced motion skips straight to the static frame.
  */
-export function AttackOverlay({ name, code, playerId, role, killedAt, notice }: AttackOverlayProps) {
+export function AttackOverlay({ name, code, playerId, role, killedAt, notice, holdAttack = false }: AttackOverlayProps) {
   const reduced = usePrefersReducedMotion();
-  const { playing, strong } = useAttackPlayback(code, playerId, killedAt);
+  const { playing, strong } = useAttackPlayback(code, playerId, killedAt, holdAttack);
   const info = lookupRole(role);
   const animate = playing && !reduced;
 

@@ -23,6 +23,9 @@
  * The first `reveal` of a game with the Thief in the deck closes the turn
  * (`thief.done`), so the window is exactly the first night.
  *
+ * `reveal` also writes the shared reveal record (bugfix A1: `reveal.at` and the
+ * victims' ids), which `deal` and `chooseNextHost` clear.
+ *
  * Every other action leaves `meta.status` unchanged.
  */
 import { buildDeck, deal as dealCards, normalizeSpecialRoles } from './deck';
@@ -128,7 +131,7 @@ const STATUSES: readonly RoomStatus[] = ['lobby', 'dealt', 'night', 'day', 'over
 /** Shallow structural check of a state read from storage or the network. */
 function isRoomStateShape(state: unknown): state is RoomState {
   if (!isPlainObject(state)) return false;
-  const { meta, deck, players, cards, spares, sheriff, night, events, witch, thief } = state;
+  const { meta, deck, players, cards, spares, sheriff, night, events, witch, thief, reveal } = state;
   return (
     isPlainObject(meta) &&
     isSafeId(meta.hostId) &&
@@ -152,7 +155,9 @@ function isRoomStateShape(state: unknown): state is RoomState {
     typeof witch.poisonUsed === 'boolean' &&
     isPlainObject(thief) &&
     typeof thief.done === 'boolean' &&
-    (thief.by === null || isSafeId(thief.by))
+    (thief.by === null || isSafeId(thief.by)) &&
+    (reveal === null ||
+      (isPlainObject(reveal) && typeof reveal.at === 'number' && Array.isArray(reveal.victims)))
   );
 }
 
@@ -323,6 +328,7 @@ const HANDLERS: HandlerMap = {
       events: {},
       witch: freshWitch(),
       thief: freshThief(),
+      reveal: null,
     });
   },
 
@@ -384,16 +390,20 @@ const HANDLERS: HandlerMap = {
     }
     const players: Record<PlayerId, PlayerRecord> = mapRecord(state.players, (p) => p);
     const events: Record<PlayerId, AttackEvent> = mapRecord(state.events, (e) => e);
+    const victims: PlayerId[] = [];
     for (const id of safeKeys(state.night.killed)) {
       const record = getOwnRecord(state.players, id);
       if (record === undefined || record.alive !== true) continue;
       players[id] = { ...record, alive: false };
       events[id] = { killedAt: now };
+      victims.push(id); // safeKeys is ordinal, so the list is too
     }
+    // A1: the shared record every phone counts down from (ids and time only, never roles).
+    const reveal = { at: now, victims };
     // The first reveal ends the first night, and with it the Thief's turn (B3).
     const closeThief = state.deck.specialRoles.includes('thief') && !state.thief.done;
     const thief = closeThief ? { ...state.thief, done: true } : state.thief;
-    return ok({ ...withStatus(state, 'day'), players, events, thief });
+    return ok({ ...withStatus(state, 'day'), players, events, thief, reveal });
   },
 
   setPotionUsed(state, action) {
@@ -453,6 +463,7 @@ const HANDLERS: HandlerMap = {
       events: {},
       witch: freshWitch(),
       thief: freshThief(),
+      reveal: null,
     });
   },
 };

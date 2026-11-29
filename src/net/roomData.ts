@@ -36,12 +36,14 @@ import {
   type PlayerRecord,
   type RoomMeta,
   type RoomState,
+  type RevealRecord,
   type RoomStatus,
   type SpecialRoleId,
   type ThiefState,
   type WitchState,
 } from '@/game';
 import {
+  MAX_REVEAL_VICTIMS,
   META_FIELDS,
   META_HOST_ONLINE_FIELD,
   PLAYER_FIELDS,
@@ -53,6 +55,7 @@ import {
   sectionPath,
   thiefFieldPath,
 } from './paths';
+import { SERVER_TIMESTAMP } from './tree';
 
 const STATUSES: readonly RoomStatus[] = ['lobby', 'dealt', 'night', 'day', 'over'];
 
@@ -251,6 +254,25 @@ export function parseEvents(raw: unknown): Record<PlayerId, AttackEvent> {
 }
 
 /**
+ * `reveal` (bugfix A1), or null unless it has a finite `at`. The victims are
+ * the safe ids in the stored list, without repeats, in ordinal order, at most
+ * `MAX_REVEAL_VICTIMS`; a missing list (nobody died: Firebase does not store
+ * an empty array) reads as empty. Any other stored field is ignored.
+ */
+export function parseReveal(raw: unknown): RevealRecord | null {
+  const obj = asObject(raw);
+  if (!obj) return null;
+  const at = own(obj, 'at');
+  if (typeof at !== 'number' || !Number.isFinite(at)) return null;
+  const victims: PlayerId[] = [];
+  for (const item of listItems(own(obj, 'victims'))) {
+    if (victims.length >= MAX_REVEAL_VICTIMS) break;
+    if (isSafeId(item) && !victims.includes(item)) victims.push(item);
+  }
+  return { at, victims: victims.sort(compareOrdinal) };
+}
+
+/**
  * Raw section values as read from the backend (any of them may be missing or
  * malformed). A player's client fills `cards`/`events` with only its own entry.
  */
@@ -265,6 +287,7 @@ export interface RawRoom {
   readonly events?: unknown;
   readonly witch?: unknown;
   readonly thief?: unknown;
+  readonly reveal?: unknown;
 }
 
 /** Builds a `RoomState` from raw data, or null when `meta` is missing or unusable. Never throws. */
@@ -283,6 +306,7 @@ export function buildRoomState(raw: RawRoom): RoomState | null {
       events: parseEvents(raw.events),
       witch: parseWitch(raw.witch),
       thief: parseThief(raw.thief),
+      reveal: parseReveal(raw.reveal),
     };
   } catch {
     return null; // e.g. a throwing getter on hostile input
@@ -320,6 +344,24 @@ export function encodeWitch(witch: WitchState): Record<string, unknown> | null {
   return witch.healUsed || witch.poisonUsed ? { healUsed: witch.healUsed, poisonUsed: witch.poisonUsed } : null;
 }
 
+/**
+ * The stored form of `reveal` (bugfix A1). `at` is always `SERVER_TIMESTAMP`:
+ * the database fills in its own clock, so every phone counts down from the
+ * same instant whatever the host phone's clock says (`record.at`, the
+ * reducer's `ctx.now()`, is only the host's local estimate). An empty victim
+ * list is left out, as Firebase would drop it anyway.
+ */
+export function encodeReveal(record: RevealRecord): Record<string, unknown> {
+  const stored: Record<string, unknown> = { at: SERVER_TIMESTAMP };
+  if (record.victims.length > 0) stored.victims = [...record.victims];
+  return stored;
+}
+
+function sameReveal(a: RevealRecord | null, b: RevealRecord | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.at === b.at && sameList(a.victims, b.victims);
+}
+
 /** The stored form of `players/{id}`. */
 export function encodePlayer(p: PlayerRecord): Record<string, unknown> {
   return { name: p.name, ready: p.ready, connected: p.connected, alive: p.alive };
@@ -340,8 +382,8 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
  * Granularity: `meta/{field}`, whole `deck`, `players/{id}/{field}` (whole
  * record when added, `null` when removed), `cards/{id}`, whole `spares`,
  * `sheriff`, `night/locked`, `night/killed/{id}`, `events/{id}`, whole `witch`
- * (`null` once both potions are unused again), `thief/done` (`true` or `null`)
- * and `thief/by`. The Thief's own swap is therefore exactly `cards/{id}`,
+ * (`null` once both potions are unused again), `thief/done` (`true` or `null`),
+ * `thief/by` and whole `reveal` (see `encodeReveal`: its time is the server's). The Thief's own swap is therefore exactly `cards/{id}`,
  * `thief/done` and `thief/by`, the paths the rules let the Thief write.
  *
  * The activity stamps (`meta/lastActive`, `players/{id}/lastSeen`) and the
@@ -410,6 +452,10 @@ export function diffRoomState(code: string, before: RoomState, after: RoomState)
 
   if (before.thief.done !== after.thief.done) writes[thiefFieldPath(code, 'done')] = after.thief.done ? true : null;
   if (before.thief.by !== after.thief.by) writes[thiefFieldPath(code, 'by')] = after.thief.by;
+
+  if (!sameReveal(before.reveal, after.reveal)) {
+    writes[sectionPath(code, 'reveal')] = after.reveal ? encodeReveal(after.reveal) : null;
+  }
 
   return writes;
 }

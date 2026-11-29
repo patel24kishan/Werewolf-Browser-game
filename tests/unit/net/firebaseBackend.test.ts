@@ -395,6 +395,35 @@ describe('FirebaseBackend.subscribe', () => {
   });
 });
 
+describe('FirebaseBackend.subscribeServerTimeOffset (A1)', () => {
+  it("reports the SDK's .info/serverTimeOffset numbers until unsubscribed", () => {
+    const backend = new FirebaseBackend(CONFIG);
+    const seen: number[] = [];
+    const unsubscribe = backend.subscribeServerTimeOffset((ms) => seen.push(ms));
+    const listener = sdk.state.listeners[0];
+    expect(listener.path).toBe('.info/serverTimeOffset');
+    listener.next(sdk.snap(-1250));
+    listener.next(sdk.snap('soon'));
+    listener.next(sdk.snap(null));
+    listener.next(sdk.snap(40));
+    unsubscribe();
+    unsubscribe(); // safe twice
+    listener.next(sdk.snap(99));
+    expect(seen).toEqual([-1250, 40]);
+    expect(sdk.unsubscribeValue).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops reporting after the listener is cancelled', () => {
+    const backend = new FirebaseBackend(CONFIG);
+    const seen: number[] = [];
+    backend.subscribeServerTimeOffset((ms) => seen.push(ms));
+    const listener = sdk.state.listeners[0];
+    listener.error?.(new Error('offline'));
+    listener.next(sdk.snap(10));
+    expect(seen).toEqual([]);
+  });
+});
+
 describe('FirebaseBackend.onDisconnect', () => {
   it('queues the write and cancels it through the handle', async () => {
     const backend = new FirebaseBackend(CONFIG);

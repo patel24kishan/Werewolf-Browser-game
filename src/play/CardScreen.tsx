@@ -25,10 +25,12 @@ export interface CardScreenProps {
   notice?: string;
   /** Set while this player is the Thief and its first-night turn is open (bugfix B3). */
   thiefTurn?: ThiefTurnProps;
+  /** True while the reveal countdown covers the screen: a victim's attack waits for it (A1). */
+  holdAttack?: boolean;
 }
 
 /** The player's card: arrives face down, tap to reveal, tap again to hide. Never persisted. */
-export function CardScreen({ name, code, role, playerId, alive = true, killedAt, actions, notice, thiefTurn }: CardScreenProps) {
+export function CardScreen({ name, code, role, playerId, alive = true, killedAt, actions, notice, thiefTurn, holdAttack }: CardScreenProps) {
   const [faceUp, setFaceUp] = useState(false);
   // B3: after the Thief's choice. A new card arrives face down and is named once, in words.
   const [shownRole, setShownRole] = useState(role);
@@ -52,7 +54,9 @@ export function CardScreen({ name, code, role, playerId, alive = true, killedAt,
     () => false,
   );
   if (!alive || killedAt !== undefined) {
-    return <AttackOverlay name={name} code={code} playerId={playerId} role={role} killedAt={killedAt} notice={notice} />;
+    return (
+      <AttackOverlay name={name} code={code} playerId={playerId} role={role} killedAt={killedAt} notice={notice} holdAttack={holdAttack} />
+    );
   }
   const announce = mounted ? 'Your card has arrived' : '';
 

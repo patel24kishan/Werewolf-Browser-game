@@ -139,7 +139,7 @@ describe('DawnScreen', () => {
     const onUndoLock = vi.fn();
     render(<DawnScreen victims={['Farah']} busy={false} error={null} onReveal={onReveal} onUndoLock={onUndoLock} />);
     expect(screen.getByText('1 kill locked')).toBeTruthy();
-    expect(screen.getByText("Farah's phone will shake and show the werewolf attack.")).toBeTruthy();
+    expect(screen.getByText("Every phone counts down, then shows Farah. Farah's phone then shakes and shows the werewolf attack.")).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Reveal' }));
     expect(onReveal).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Undo lock' }));

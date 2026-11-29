@@ -121,6 +121,11 @@ export interface MemoryBackendOptions {
    * `SERVER_TIMESTAMP` when it applies a write. Default `Date.now`.
    */
   readonly now?: () => number;
+  /**
+   * What `subscribeServerTimeOffset` reports (ms from this tab's `Date.now()`
+   * to the "server" clock). Default 0: every tab runs on the same machine clock.
+   */
+  readonly serverTimeOffsetMs?: number;
 }
 
 /** sessionStorage key for the per-tab guest id. */
@@ -390,6 +395,7 @@ export class MemoryBackend implements RoomBackend, VisitCounter {
   private readonly settleMs: number;
   private readonly requestTimeoutMs: number;
   private readonly now: () => number;
+  private readonly serverTimeOffsetMs: number;
   private guestId: string | null;
 
   private role: Role = 'starting';
@@ -416,6 +422,7 @@ export class MemoryBackend implements RoomBackend, VisitCounter {
     this.settleMs = options.settleMs ?? 50;
     this.requestTimeoutMs = options.requestTimeoutMs ?? 10_000;
     this.now = options.now ?? Date.now;
+    this.serverTimeOffsetMs = options.serverTimeOffsetMs ?? 0;
     this.guestId = options.guestId ?? null;
     if (this.guestId !== null && !isSafeId(this.guestId)) throw new BackendError('rejected', 'guestId must be a safe id.');
     this.instanceId = this.makeId();
@@ -473,6 +480,12 @@ export class MemoryBackend implements RoomBackend, VisitCounter {
     }
     this.guestId = id;
     return id;
+  }
+
+  /** Reports the configured offset (default 0) once, synchronously; it never changes. */
+  subscribeServerTimeOffset(onOffset: (offsetMs: number) => void): Unsubscribe {
+    onOffset(this.serverTimeOffsetMs);
+    return () => undefined;
   }
 
   /** Atomic create-if-absent of `rooms/{code}/meta`, decided by the leader. */

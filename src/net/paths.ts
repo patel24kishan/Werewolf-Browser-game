@@ -16,14 +16,15 @@
  * rooms/{code}/events/{id}     that player reads; host writes
  * rooms/{code}/witch           host only ({ healUsed, poisonUsed }: the potion tracker)
  * rooms/{code}/thief           { done, by }: host and the Thief read; host writes, the Thief closes its own turn (B3)
+ * rooms/{code}/reveal          { at, victims }: host writes; everyone in the room reads (A1: the shared reveal countdown)
  * ```
  */
-import { isSafeId } from '@/game';
+import { MAX_PLAYERS, isSafeId } from '@/game';
 import { BackendError } from './errors';
 import { ROOM_CODE_PATTERN } from './roomCode';
 
 /** Top-level sections of a room. */
-export const ROOM_SECTIONS = ['meta', 'deck', 'players', 'cards', 'spares', 'sheriff', 'night', 'events', 'witch', 'thief'] as const;
+export const ROOM_SECTIONS = ['meta', 'deck', 'players', 'cards', 'spares', 'sheriff', 'night', 'events', 'witch', 'thief', 'reveal'] as const;
 /** One top-level section of a room. */
 export type RoomSection = (typeof ROOM_SECTIONS)[number];
 
@@ -36,6 +37,12 @@ export const HOST_ONLY_SECTIONS: readonly RoomSection[] = ['night', 'witch'];
  * `spares` only while the turn is open. Nobody else ever subscribes to them.
  */
 export const THIEF_TURN_SECTIONS: readonly RoomSection[] = ['spares', 'thief'];
+
+/**
+ * Most victims one reveal record may list (bugfix A1): one per seat, so the
+ * largest player count. `database.rules.json` bounds `reveal/victims` the same way.
+ */
+export const MAX_REVEAL_VICTIMS = MAX_PLAYERS;
 
 /** Fields of `thief`. */
 export const THIEF_FIELDS = ['done', 'by'] as const;

@@ -8,6 +8,7 @@ import { useRoom } from '@/ui/useRoom';
 import { HostAwayOverlay } from './HostAwayOverlay';
 import { PlayerView } from './PlayerView';
 import { PlayerLobby, type LobbyPlayer } from './PlayerLobby';
+import { RevealCountdown } from './RevealCountdown';
 import { thiefTurnFor } from './ThiefTurn';
 
 function Message({ title, body, onStart }: { title: string; body?: string; onStart: () => void }) {
@@ -82,17 +83,23 @@ export function PlayScreen() {
   }
   const me = state.players[view.myId];
   const event = Object.hasOwn(state.events, view.myId) ? state.events[view.myId] : undefined;
+  // A1: every phone counts down to the reveal together; a victim's attack waits for it.
   return withHostAway(
-    <PlayerView
-      name={me.name}
-      code={code}
-      role={myCard.role}
-      playerId={view.myId}
-      alive={me.alive}
-      killedAt={event?.killedAt}
-      isSheriff={state.sheriff === view.myId}
-      notice={state.meta.status === 'over' ? 'Game over. The host is setting up the next game.' : undefined}
-      thiefTurn={thiefTurnFor(state, view.myId, room)}
-    />,
+    <RevealCountdown state={state} offsetMs={view.serverTimeOffset}>
+      {(covered) => (
+        <PlayerView
+          name={me.name}
+          code={code}
+          role={myCard.role}
+          playerId={view.myId}
+          alive={me.alive}
+          killedAt={event?.killedAt}
+          isSheriff={state.sheriff === view.myId}
+          notice={state.meta.status === 'over' ? 'Game over. The host is setting up the next game.' : undefined}
+          thiefTurn={thiefTurnFor(state, view.myId, room)}
+          holdAttack={covered}
+        />
+      )}
+    </RevealCountdown>,
   );
 }

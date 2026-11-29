@@ -154,6 +154,22 @@ export interface AttackEvent {
   readonly killedAt: number;
 }
 
+/**
+ * `/rooms/{code}/reveal` (bugfix A1): the last dawn reveal, read by everyone in
+ * the room so every phone runs the same 3-2-1 countdown and then names who
+ * died. Ids and a time only, never a role: the names come from `players`.
+ */
+export interface RevealRecord {
+  /**
+   * When the host revealed, in ms since the epoch. The reducer fills in
+   * `ctx.now()`; the room service stores the server's clock instead
+   * (`SERVER_TIMESTAMP`), so every phone counts from the same instant.
+   */
+  readonly at: number;
+  /** Who died at this reveal, in ordinal order. Empty when nobody did. */
+  readonly victims: readonly PlayerId[];
+}
+
 /** The whole room, one field per database path. */
 export interface RoomState {
   readonly meta: RoomMeta;
@@ -177,6 +193,11 @@ export interface RoomState {
   readonly witch: WitchState;
   /** ADDITION (bugfix B3): `/rooms/{code}/thief`, the Thief's first-night turn. */
   readonly thief: ThiefState;
+  /**
+   * ADDITION (bugfix A1): `/rooms/{code}/reveal`, the last reveal of this game
+   * (null before the first one). Host-only write; everyone in the room reads it.
+   */
+  readonly reveal: RevealRecord | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -342,7 +363,7 @@ export interface ToggleKilledAction extends ActionBase {
 export interface ConfirmKillsAction extends ActionBase { readonly type: 'confirmKills' }
 /** Host unlocks the night again (Undo on the Confirm screen). */
 export interface UndoConfirmAction extends ActionBase { readonly type: 'undoConfirm' }
-/** Host reveals a locked night: victims die, events are written, status → day. */
+/** Host reveals a locked night: victims die, events and the shared reveal record are written, status → day. */
 export interface RevealAction extends ActionBase { readonly type: 'reveal' }
 /** Host marks one of the Witch's potions as used (or back to available, to undo a mis-tap). */
 export interface SetPotionUsedAction extends ActionBase {

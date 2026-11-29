@@ -259,6 +259,33 @@ export class FirebaseBackend implements RoomBackend, VisitCounter {
     };
   }
 
+  /**
+   * The SDK's own estimate of the server clock, `.info/serverTimeOffset`
+   * (measured when the connection is made, no rules involved). Non-numbers
+   * are ignored; an error simply stops the reports.
+   */
+  subscribeServerTimeOffset(onOffset: (offsetMs: number) => void): Unsubscribe {
+    const { db } = this.init();
+    let active = true;
+    const stop = fbOnValue(
+      ref(db, '.info/serverTimeOffset'),
+      (snapshot) => {
+        const value: unknown = snapshot.val();
+        if (active && typeof value === 'number' && Number.isFinite(value)) onOffset(value);
+      },
+      () => {
+        active = false;
+      },
+    );
+    let stopped = false;
+    return () => {
+      active = false;
+      if (stopped) return;
+      stopped = true;
+      stop();
+    };
+  }
+
   async update(writes: Readonly<Record<string, unknown>>): Promise<void> {
     const normalized = normalizeWrites(writes);
     if (normalized.length === 0) return;
