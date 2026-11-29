@@ -131,6 +131,75 @@ describe.skipIf(!config)('database.rules.json on the live project', () => {
     expect(await player.read(p('players'))).toBeTruthy();
   });
 
+  it("lets only the Thief, during its night-1 turn, read the spares and swap its own card for one (B3)", async () => {
+    // The room is in its first night (previous test). The player holds the Thief card.
+    const swap = (role: string, extra: Record<string, unknown> = {}) => ({
+      [p(`cards/${playerId}`)]: { role },
+      [p('thief/done')]: true,
+      [p('thief/by')]: playerId,
+      ...extra,
+    });
+    await host.update({ [p(`cards/${playerId}`)]: { role: 'thief' }, [p('spares')]: ['werewolf', 'cupid'], [p('thief')]: null });
+
+    // Reading: the Thief may read the spares and the marker; a stranger may not; not outside the night.
+    expect(await player.read(p('spares'))).toEqual(['werewolf', 'cupid']);
+    expect(await player.read(p('thief'))).toBeNull();
+    await expectDenied('a non-thief reading spares', () => late.read(p('spares')));
+    await expectDenied('a non-thief reading the thief marker', () => late.read(p('thief')));
+    await host.update({ [p('meta/status')]: 'dealt' });
+    await expectDenied('the Thief reading spares before the night', () => player.read(p('spares')));
+    await host.update({ [p('meta/status')]: 'night' });
+
+    // Writing: only a current spare, only with the turn closed in the same write, only its own card.
+    await expectDenied('swapping to a role that is not a spare', () => player.update(swap('seer')));
+    await expectDenied('swapping to the Thief itself', () => player.update(swap('thief')));
+    await expectDenied('swapping without closing the turn', () =>
+      player.update({ [p(`cards/${playerId}`)]: { role: 'werewolf' } }),
+    );
+    await expectDenied('swapping without saying who', () =>
+      player.update({ [p(`cards/${playerId}`)]: { role: 'werewolf' }, [p('thief/done')]: true }),
+    );
+    await expectDenied('swapping with someone else as "by"', () => player.update(swap('werewolf', { [p('thief/by')]: OTHER })));
+    await expectDenied('deleting own card', () =>
+      player.update({ [p(`cards/${playerId}`)]: null, [p('thief/done')]: true, [p('thief/by')]: playerId }),
+    );
+    await expectDenied("writing another player's card", () =>
+      player.update({ [p(`cards/${OTHER}`)]: { role: 'cupid' }, [p('thief/done')]: true, [p('thief/by')]: playerId }),
+    );
+    await expectDenied('writing the spares', () => player.update({ [p('spares')]: ['seer', 'seer'] }));
+    await expectDenied('"by" without a swap', () => player.update({ [p('thief/by')]: playerId }));
+    await expectDenied('a non-thief closing the turn', () => late.update({ [p('thief/done')]: true }));
+    await expectDenied('a non-thief swapping', () =>
+      late.update({ [p(`cards/${lateId}`)]: { role: 'cupid' }, [p('thief/done')]: true, [p('thief/by')]: lateId }),
+    );
+
+    // Keep: allowed unless both spares are Werewolves.
+    await host.update({ [p('spares')]: ['werewolf', 'werewolf'] });
+    await expectDenied('keeping when both spares are Werewolves', () => player.update({ [p('thief/done')]: true }));
+    await host.update({ [p('spares')]: ['werewolf', 'cupid'] });
+    await player.update({ [p('thief/done')]: true });
+    expect(await player.read(p(`cards/${playerId}`))).toEqual({ role: 'thief' });
+    await expectDenied('swapping after keeping', () => player.update(swap('cupid')));
+    await expectDenied('reading spares after keeping', () => player.read(p('spares')));
+
+    // Take: one swap to a spare, then the turn (and the spares) are closed.
+    await host.update({ [p('thief')]: null });
+    await player.update(swap('cupid'));
+    expect(await player.read(p(`cards/${playerId}`))).toEqual({ role: 'cupid' });
+    expect(await host.read(p('thief'))).toEqual({ done: true, by: playerId });
+    await expectDenied('a second swap', () => player.update(swap('werewolf')));
+    await expectDenied('reading spares after swapping', () => player.read(p('spares')));
+    await expectDenied('reading the marker after swapping', () => player.read(p('thief')));
+
+    // The host's first reveal closes the turn for a Thief who never chose.
+    await host.update({ [p(`cards/${playerId}`)]: { role: 'thief' }, [p('thief')]: { done: true } });
+    await expectDenied('swapping after the turn was closed', () => player.update(swap('cupid')));
+    await expectDenied('reading spares after the turn was closed', () => player.read(p('spares')));
+
+    // Put the hand back for the tests below.
+    await host.update({ [p(`cards/${playerId}`)]: { role: 'seer' }, [p('spares')]: ['villager', 'villager'], [p('thief')]: null });
+  });
+
   it('keeps the Witch potion tracker host-only and well-formed', async () => {
     await host.update({ [p('witch')]: { healUsed: true, poisonUsed: false } });
     expect(await host.read(p('witch'))).toEqual({ healUsed: true, poisonUsed: false });

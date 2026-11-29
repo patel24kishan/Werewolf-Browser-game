@@ -133,6 +133,8 @@ describe('room service', () => {
       'rooms/K7QX/players/p2/alive': false,
       'rooms/K7QX/events/p2': { killedAt: NOW },
       'rooms/K7QX/meta/lastActive': SERVER_TIMESTAMP,
+      // B3: the deck has the Thief, so the first reveal also ends the Thief's turn.
+      'rooms/K7QX/thief/done': true,
     });
     const victim = players.get('p2')!.room;
     await until(victim, (v) => v.state?.events.p2?.killedAt === NOW, 'victim event');
@@ -532,5 +534,133 @@ describe('room service: host presence flag (meta/hostOnline)', () => {
     } finally {
       await pool.closeAll();
     }
+  });
+});
+
+describe("room service: the Thief's first-night turn (B3)", () => {
+  const SPARES = 'rooms/K7QX/spares';
+  const THIEF = 'rooms/K7QX/thief';
+
+  /**
+   * A dealt game with a fixed hand (the shuffle decides nothing): `thiefId`
+   * holds the Thief card, the spares are `spares`. Written straight to the
+   * database, as the host's deal would have.
+   */
+  async function thiefGame(spares: string[], thiefId = 'p1') {
+    const game = await readyLobby();
+    await ok(game.hostRoom, { type: 'deal' });
+    const hand: Record<string, unknown> = {};
+    PLAYERS.forEach((id, i) => (hand[`rooms/K7QX/cards/${id}`] = { role: ['werewolf', 'seer', 'villager', 'villager', 'villager'][i] }));
+    hand[`rooms/K7QX/cards/${thiefId}`] = { role: 'thief' };
+    hand[SPARES] = spares;
+    await db.update(hand);
+    await until(game.hostRoom, (v) => v.state?.cards[thiefId]?.role === 'thief' && v.state.spares.join() === spares.join(), 'fixed hand');
+    return game;
+  }
+
+  async function night(game: Awaited<ReturnType<typeof thiefGame>>) {
+    await ok(game.hostRoom, { type: 'startNight' });
+    for (const { room } of game.players.values()) await until(room, (v) => v.state?.meta.status === 'night', 'night');
+  }
+
+  it('lets only the Thief listen to the spares, only while its night-1 turn is open', async () => {
+    const game = await thiefGame(['werewolf', 'cupid']);
+    const thief = game.players.get('p1')!;
+    await until(thief.room, (v) => v.state?.cards.p1?.role === 'thief', 'thief card');
+    expect(thief.rec.subscribed).not.toContain(SPARES); // dealt, not night yet
+    expect(thief.rec.subscribed).not.toContain(THIEF);
+
+    await night(game);
+    const open = await until(thief.room, (v) => v.state?.spares.length === 2, 'thief sees spares');
+    expect(open.state!.spares).toEqual(['werewolf', 'cupid']);
+    expect(open.state!.thief).toEqual({ done: false, by: null });
+    expect(thief.rec.listening).toEqual(expect.arrayContaining([SPARES, THIEF]));
+    expect(open.loaded).toBe(true);
+
+    for (const [id, { room, rec }] of game.players) {
+      if (id === 'p1') continue;
+      expect(room.getView().state!.spares).toEqual([]);
+      for (const path of rec.observedPaths) expect(path, id).not.toMatch(/\/(spares|thief)(\/|$)/);
+    }
+  });
+
+  it('writes the swap as exactly cards/{me}, thief/done and thief/by, then drops the spares', async () => {
+    const game = await thiefGame(['werewolf', 'cupid']);
+    await night(game);
+    const thief = game.players.get('p1')!;
+    await until(thief.room, (v) => v.state?.spares.length === 2, 'thief sees spares');
+    const before = thief.rec.updates.length;
+    await ok(thief.room, { type: 'thiefSwap', pick: 1 });
+    expect(thief.rec.updates.slice(before)).toEqual([
+      { 'rooms/K7QX/cards/p1': { role: 'cupid' }, 'rooms/K7QX/thief/done': true, 'rooms/K7QX/thief/by': 'p1' },
+    ]);
+    const after = await until(thief.room, (v) => v.state?.cards.p1?.role === 'cupid' && v.state.spares.length === 0, 'swapped');
+    expect(after.state!.thief).toEqual({ done: false, by: null }); // no longer the Thief: the marker is dropped too
+    expect(thief.rec.listening).not.toContain(SPARES);
+    expect(thief.rec.listening).not.toContain(THIEF);
+    // The host sees the new role and who swapped; the given-up card is not written anywhere.
+    const host = await until(game.hostRoom, (v) => v.state?.cards.p1?.role === 'cupid' && v.state.thief.by === 'p1', 'host');
+    expect(host.state!.spares).toEqual(['werewolf', 'cupid']);
+    // A second swap is refused before anything is written.
+    expect(await thief.room.dispatch({ type: 'thiefSwap', pick: 0 })).toMatchObject({ ok: false });
+    expect(thief.rec.updates.length).toBe(before + 1);
+  });
+
+  it('writes keep as only thief/done', async () => {
+    const game = await thiefGame(['seer', 'villager']);
+    await night(game);
+    const thief = game.players.get('p1')!;
+    await until(thief.room, (v) => v.state?.spares.length === 2, 'thief sees spares');
+    const before = thief.rec.updates.length;
+    await ok(thief.room, { type: 'thiefSwap', pick: 'keep' });
+    expect(thief.rec.updates.slice(before)).toEqual([{ 'rooms/K7QX/thief/done': true }]);
+    const kept = await until(thief.room, (v) => v.state?.thief.done === true && v.state.spares.length === 0, 'kept');
+    expect(kept.state!.cards.p1).toEqual({ role: 'thief' });
+    expect(thief.rec.listening).not.toContain(SPARES);
+  });
+
+  it('refuses keep, writing nothing, when both spares are Werewolves', async () => {
+    const game = await thiefGame(['werewolf', 'werewolf'], 'p2');
+    await night(game);
+    const p2 = game.players.get('p2')!;
+    await until(p2.room, (v) => v.state?.spares.length === 2, 'p2 sees spares');
+    const n = p2.rec.updates.length;
+    expect(await p2.room.dispatch({ type: 'thiefSwap', pick: 'keep' })).toMatchObject({ ok: false, error: { code: 'must-take' } });
+    expect(p2.rec.updates.length).toBe(n);
+  });
+
+  it("closes the turn at the host's first reveal: the Thief's spares are dropped", async () => {
+    const game = await thiefGame(['seer', 'villager']);
+    await night(game);
+    const thief = game.players.get('p1')!;
+    await until(thief.room, (v) => v.state?.spares.length === 2, 'thief sees spares');
+    await ok(game.hostRoom, { type: 'confirmKills' });
+    await ok(game.hostRoom, { type: 'reveal' });
+    await until(thief.room, (v) => v.state?.meta.status === 'day' && v.state.spares.length === 0, 'spares dropped');
+    expect(thief.rec.listening).not.toContain(SPARES);
+    await ok(game.hostRoom, { type: 'startNight' });
+    await until(thief.room, (v) => v.state?.meta.status === 'night' && v.state.thief.done === true, 'night 2');
+    expect(thief.rec.listening).not.toContain(SPARES);
+    expect(await thief.room.dispatch({ type: 'thiefSwap', pick: 0 })).toMatchObject({ ok: false, error: { code: 'thief-turn-over' } });
+  });
+
+  it("refuses the host swapping on the Thief's behalf, but a host holding the Thief swaps on its own phone", async () => {
+    const game = await thiefGame(['seer', 'werewolf']);
+    await night(game);
+    expect(await game.hostRoom.dispatch({ type: 'thiefSwap', pick: 0 })).toMatchObject({ ok: false, error: { code: 'not-thief' } });
+
+    // A playing host who holds the Thief card (the host already reads everything).
+    await db.update({ 'rooms/K7QX/cards/p1': { role: 'villager' }, 'rooms/K7QX/cards/host': { role: 'thief' } });
+    await until(game.hostRoom, (v) => v.state?.cards.host?.role === 'thief', 'host is the Thief');
+    const before = game.host.rec.updates.length;
+    await ok(game.hostRoom, { type: 'thiefSwap', pick: 1 });
+    expect(game.host.rec.updates.slice(before)).toEqual([
+      {
+        'rooms/K7QX/cards/host': { role: 'werewolf' },
+        'rooms/K7QX/thief/done': true,
+        'rooms/K7QX/thief/by': 'host',
+        'rooms/K7QX/meta/lastActive': SERVER_TIMESTAMP,
+      },
+    ]);
   });
 });

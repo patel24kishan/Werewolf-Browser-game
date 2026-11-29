@@ -17,6 +17,14 @@ const file = JSON.parse(readFileSync(RULES_PATH, 'utf8')) as { rules: RuleNode }
 const root = file.rules;
 
 const HOST = "auth.uid === root.child('rooms/' + $code + '/meta/hostId').val()";
+/** `root.child('rooms/' + $code + '/<rest>').val()`: existing data, never newData. */
+const room$ = (rest: string) => `root.child('rooms/' + $code + '/${rest}').val()`;
+/** B3: the signed-in player holds the Thief card now (before the write). */
+const IS_THIEF = "root.child('rooms/' + $code + '/cards/' + auth.uid + '/role').val() === 'thief'";
+/** B3: the first night, and the Thief's turn not over yet. */
+const TURN_OPEN = `${room$('meta/status')} === 'night' && ${room$('thief/done')} !== true`;
+const BOTH_WOLVES = `${room$('spares/0')} === 'werewolf' && ${room$('spares/1')} === 'werewolf'`;
+const NEW_ROLE_NOT_THIEF = "newData.parent().parent().child('cards/' + auth.uid + '/role').val() !== 'thief'";
 
 function node(...keys: string[]): RuleNode {
   let current: RuleNode = root;
@@ -111,13 +119,21 @@ describe('database.rules.json', () => {
     expect(mode).toContain("'playing'");
   });
 
-  it('reads night and spares only as the host', () => {
-    for (const section of ['night', 'spares']) {
-      const n = node('rooms', '$code', section);
-      expect(rule(n, '.read')).toBe(`auth != null && ${HOST}`);
-      expect(rule(n, '.write')).toBeUndefined(); // only the room-level host write
-      // No child grants a read either.
-      for (const r of allRules(n)) if (r.kind === '.read') expect(r.at).toBe('');
+  it('reads night only as the host', () => {
+    const n = node('rooms', '$code', 'night');
+    expect(rule(n, '.read')).toBe(`auth != null && ${HOST}`);
+    expect(rule(n, '.write')).toBeUndefined(); // only the room-level host write
+    // No child grants a read either.
+    for (const r of allRules(n)) if (r.kind === '.read') expect(r.at).toBe('');
+  });
+
+  it('reads spares only as the host, or as the Thief while its first-night turn is open (B3)', () => {
+    const n = node('rooms', '$code', 'spares');
+    expect(rule(n, '.read')).toBe(`auth != null && (${HOST} || (${IS_THIEF} && ${TURN_OPEN}))`);
+    // Nobody but the host writes the spares, and no child grants a read.
+    for (const r of allRules(n)) {
+      expect(r.kind, r.at).not.toBe('.write');
+      if (r.kind === '.read') expect(r.at).toBe('');
     }
   });
 
@@ -140,8 +156,48 @@ describe('database.rules.json', () => {
       expect(rule(node('rooms', '$code', section, '$pid'), '.read')).toBe(
         `auth != null && (auth.uid === $pid || ${HOST})`,
       );
-      for (const r of allRules(node('rooms', '$code', section))) expect(r.kind).not.toBe('.write');
     }
+    for (const r of allRules(node('rooms', '$code', 'events'))) expect(r.kind).not.toBe('.write');
+    // The only player write under cards is the Thief's own swap (B3), pinned below.
+    const writes = allRules(node('rooms', '$code', 'cards')).filter((r) => r.kind === '.write');
+    expect(writes.map((r) => r.at)).toEqual(['$pid']);
+  });
+
+  it("lets the Thief rewrite only its own card, only from 'thief' to a current spare, in the open turn, closing it (B3)", () => {
+    const w = rule(node('rooms', '$code', 'cards', '$pid'), '.write') as string;
+    expect(w).toBe(
+      "auth != null && auth.uid === $pid && data.child('role').val() === 'thief' && " +
+        `${TURN_OPEN} && newData.child('role').isString() && ` +
+        `(newData.child('role').val() === ${room$('spares/0')} || newData.child('role').val() === ${room$('spares/1')}) && ` +
+        "newData.parent().parent().child('thief/done').val() === true && newData.parent().parent().child('thief/by').val() === $pid",
+    );
+    // Judged on the old card (from 'thief' only, so a second swap is refused), never on a claimed new role alone.
+    expect(w).toContain("data.child('role').val() === 'thief'");
+    expect(w).not.toContain('hostId');
+  });
+
+  it('keeps the Thief turn marker readable by the host and the Thief, writable by the Thief only to close its own turn (B3)', () => {
+    const thief = node('rooms', '$code', 'thief');
+    expect(Object.keys(thief).sort()).toEqual(['$other', '.read', 'by', 'done']);
+    expect(rule(thief, '.read')).toBe(`auth != null && (${HOST} || ${IS_THIEF})`);
+    expect(rule(thief, '.write')).toBeUndefined();
+    expect(rule(node('rooms', '$code', 'thief', '$other'), '.validate')).toBe(false);
+    expect(rule(node('rooms', '$code', 'thief', 'done'), '.write')).toBe(
+      `auth != null && ${IS_THIEF} && ${TURN_OPEN} && newData.val() === true && (${NEW_ROLE_NOT_THIEF} || !(${BOTH_WOLVES}))`,
+    );
+    expect(rule(node('rooms', '$code', 'thief', 'done'), '.validate')).toBe('newData.isBoolean()');
+    expect(rule(node('rooms', '$code', 'thief', 'by'), '.write')).toBe(
+      `auth != null && ${IS_THIEF} && ${TURN_OPEN} && newData.val() === auth.uid && ${NEW_ROLE_NOT_THIEF}`,
+    );
+    expect(rule(node('rooms', '$code', 'thief', 'by'), '.validate')).toBe(
+      'newData.isString() && newData.val().length <= 128 && newData.val().matches(/^[A-Za-z0-9_-]+$/)',
+    );
+    // The only player-granted writes anywhere outside players/$pid are these three.
+    const playerWrites = allRules(room, [])
+      .filter((r) => r.kind === '.write' && r.at !== '' && r.at !== 'meta' && r.at !== 'players/$pid')
+      .map((r) => r.at)
+      .sort();
+    expect(playerWrites).toEqual(['cards/$pid', 'thief/by', 'thief/done']);
   });
 
   it('restricts card roles to the dealt role ids and events to numeric killedAt', () => {

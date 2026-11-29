@@ -5,7 +5,7 @@
 import { fail } from './errors';
 import { compareOrdinal, getOwnRecord, hasOwn, isSafeId, safeKeys } from './ids';
 import { DEFAULT_PLAYER_COUNT, DEFAULT_SHERIFF_ON, suggestedWerewolves } from './rules';
-import type { NightState, PlayerId, RoomState, StartCheck, StateResult, WitchState } from './types';
+import type { DealtRoleId, NightState, PlayerId, RoomState, StartCheck, StateResult, ThiefState, WitchState } from './types';
 
 /** A fresh, unlocked night with no kills. */
 export function emptyNight(): NightState {
@@ -15,6 +15,28 @@ export function emptyNight(): NightState {
 /** The Witch's potions at the start of a game: both unused. */
 export function freshWitch(): WitchState {
   return { healUsed: false, poisonUsed: false };
+}
+
+/** The Thief's turn at the start of a game: not taken yet, nobody swapped. */
+export function freshThief(): ThiefState {
+  return { done: false, by: null };
+}
+
+/**
+ * True while `id` may take the Thief's first-night turn (bugfix B3): the room
+ * is in a night, the turn is not over (`thief.done` is set by the Thief's
+ * choice and by the host's first reveal) and `id` holds the Thief card. The
+ * database rules check the same three things (`database.rules.json`).
+ */
+export function isThiefTurnOpen(state: RoomState, id: PlayerId): boolean {
+  if (state.meta.status !== 'night' || state.thief.done) return false;
+  const card = getOwnRecord(state.cards, id);
+  return card !== undefined && card.role === 'thief';
+}
+
+/** True when both spare cards are Werewolves: the Thief must take one (no "keep"). */
+export function thiefMustTake(spares: readonly DealtRoleId[]): boolean {
+  return spares.length === 2 && spares[0] === 'werewolf' && spares[1] === 'werewolf';
 }
 
 /**
@@ -40,6 +62,7 @@ export function newRoomState(hostId: PlayerId, createdAt: number): StateResult {
       night: emptyNight(),
       events: {},
       witch: freshWitch(),
+      thief: freshThief(),
     },
   };
 }

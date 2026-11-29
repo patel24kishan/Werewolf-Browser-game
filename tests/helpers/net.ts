@@ -67,6 +67,8 @@ export function settle(ms = 30): Promise<void> {
 /** A `RoomBackend` wrapper that records every path touched through it. */
 export class RecordingBackend implements RoomBackend {
   readonly subscribed: string[] = [];
+  /** Paths whose listener this client stopped, in order. */
+  readonly unsubscribed: string[] = [];
   readonly reads: string[] = [];
   readonly updates: Array<Record<string, unknown>> = [];
   readonly removed: string[] = [];
@@ -96,7 +98,22 @@ export class RecordingBackend implements RoomBackend {
 
   subscribe(path: string, onValue: (value: unknown) => void, onError?: (error: Error) => void): Unsubscribe {
     this.subscribed.push(path);
-    return this.inner.subscribe(path, onValue, onError);
+    const unsubscribe = this.inner.subscribe(path, onValue, onError);
+    let done = false;
+    return () => {
+      if (!done) {
+        done = true;
+        this.unsubscribed.push(path);
+      }
+      unsubscribe();
+    };
+  }
+
+  /** Paths this client is listening to right now (one entry per live listener, sorted). */
+  get listening(): string[] {
+    const live = [...this.subscribed];
+    for (const path of this.unsubscribed) live.splice(live.indexOf(path), 1);
+    return live.sort();
   }
 
   update(writes: Readonly<Record<string, unknown>>): Promise<void> {

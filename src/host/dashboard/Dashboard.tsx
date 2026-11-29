@@ -132,7 +132,7 @@ export function Dashboard({
           );
         })}
       </ul>
-      {open && openPlayer ? <CardOverlay name={openPlayer.name} role={openPlayer.role} returnTo={open.opener} onClose={() => setOpen(null)} /> : null}
+      {open && openPlayer ? <CardOverlay name={openPlayer.name} role={openPlayer.role} note={openPlayer.wasThief ? 'Swapped from the Thief' : undefined} returnTo={open.opener} onClose={() => setOpen(null)} /> : null}
       {confirming && night ? (
         <ConfirmKillsSheet victims={victims} busy={busy} onUndo={onToggleKilled} onCancel={() => setConfirming(false)} onConfirm={onLockIn} />
       ) : null}

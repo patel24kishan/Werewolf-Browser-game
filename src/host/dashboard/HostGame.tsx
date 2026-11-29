@@ -30,6 +30,7 @@ export function HostGame({ room, state, onOpenSheriff }: { room: Room; state: Ro
       role: state.cards[id].role,
       alive: p.alive,
       sheriff: state.sheriff === id,
+      wasThief: state.thief?.by === id,
       killed: p.alive && hasOwn(state.night.killed, id),
     }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));

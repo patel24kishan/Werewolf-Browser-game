@@ -1,10 +1,12 @@
 'use client';
 import { CodePill } from '@/ui/CodePill';
 import { useState, useSyncExternalStore } from 'react';
-import { RoleCard } from '@/card/RoleCard';
+import type { ThiefPick } from '@/game';
+import { RoleCard, lookupRole } from '@/card/RoleCard';
 import { PageShell } from '@/ui/components';
 import { AttackOverlay } from './AttackOverlay';
 import { useAudioUnlock } from './attackEffects';
+import { ThiefTurn, type ThiefTurnProps } from './ThiefTurn';
 
 export interface CardScreenProps {
   name: string;
@@ -21,11 +23,26 @@ export interface CardScreenProps {
   actions?: { label: string; onClick: () => void }[];
   /** A calm line above the card (e.g. the game is over). */
   notice?: string;
+  /** Set while this player is the Thief and its first-night turn is open (bugfix B3). */
+  thiefTurn?: ThiefTurnProps;
 }
 
 /** The player's card: arrives face down, tap to reveal, tap again to hide. Never persisted. */
-export function CardScreen({ name, code, role, playerId, alive = true, killedAt, actions, notice }: CardScreenProps) {
+export function CardScreen({ name, code, role, playerId, alive = true, killedAt, actions, notice, thiefTurn }: CardScreenProps) {
   const [faceUp, setFaceUp] = useState(false);
+  // B3: after the Thief's choice. A new card arrives face down and is named once, in words.
+  const [shownRole, setShownRole] = useState(role);
+  const [thiefOutcome, setThiefOutcome] = useState<string | null>(null);
+  if (role !== shownRole) {
+    setShownRole(role);
+    setFaceUp(false);
+    if (shownRole === 'thief') setThiefOutcome(`You are now the ${lookupRole(role).name}.`);
+  }
+  const onThiefPick = async (pick: ThiefPick) => {
+    const done = (await thiefTurn?.onPick(pick)) ?? false;
+    if (done && pick === 'keep') setThiefOutcome('You kept the Thief card.');
+    return done;
+  };
   // Unlocks the sound for the attack on iPhone: it needs an earlier tap.
   useAudioUnlock();
   // False during server render and hydration, true after: the live region fills in after mount.
@@ -57,6 +74,12 @@ export function CardScreen({ name, code, role, playerId, alive = true, killedAt,
         <RoleCard role={role} faceUp={faceUp} onToggle={() => setFaceUp((v) => !v)} nameTag="h1" />
         {faceUp ? null : <h1 className="title title--md center">Your card has arrived</h1>}
         <p className="cardscreen__hint">{faceUp ? 'Tap the card again to hide it' : 'Tap the card to flip it'}</p>
+        {thiefOutcome ? (
+          <p className="thief__outcome" role="status">
+            {thiefOutcome}
+          </p>
+        ) : null}
+        {thiefTurn ? <ThiefTurn spares={thiefTurn.spares} mustTake={thiefTurn.mustTake} onPick={onThiefPick} /> : null}
         {actions?.map((a) => (
           <button key={a.label} type="button" className="textbtn" onClick={a.onClick}>
             {a.label}

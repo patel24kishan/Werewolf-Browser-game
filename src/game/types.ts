@@ -127,6 +127,28 @@ export interface WitchState {
 /** One of the Witch's two potions. */
 export type Potion = 'heal' | 'poison';
 
+/**
+ * `/rooms/{code}/thief`: the Thief's first-night turn (bugfix B3). Read by the
+ * host and by the player who holds the Thief card; written by the host or, for
+ * its own turn only, by the Thief (see `database.rules.json`).
+ *
+ * The turn is open while the room is in its first night (`status === 'night'`
+ * and `done` is false). It closes when the Thief chooses (takes a spare or
+ * keeps the Thief card) or when the host reveals the first night.
+ */
+export interface ThiefState {
+  /** True once the Thief's turn is over (they chose, or the first night was revealed). */
+  readonly done: boolean;
+  /**
+   * Who took a spare card (so the host's dashboard can say "swapped from the
+   * Thief"). Null when nobody swapped. Never says which spare was given up.
+   */
+  readonly by: PlayerId | null;
+}
+
+/** The Thief's choice: take spare 0 or 1, or keep the Thief card. */
+export type ThiefPick = 0 | 1 | 'keep';
+
 /** `/rooms/{code}/events/{id}`: the victim's phone listens here. */
 export interface AttackEvent {
   readonly killedAt: number;
@@ -140,8 +162,8 @@ export interface RoomState {
   readonly cards: Readonly<Record<PlayerId, CardRecord>>;
   /**
    * ADDITION to the documented layout: `/rooms/{code}/spares`, the two leftover
-   * cards when the Thief is in play (empty otherwise). Host-only read and write;
-   * feature 4's security rules must cover it like `cards`.
+   * cards when the Thief is in play (empty otherwise). Host-only write; the host
+   * reads it, and so does the Thief while its first-night turn is open (B3).
    */
   readonly spares: readonly DealtRoleId[];
   /** `/rooms/{code}/sheriff`: the Sheriff's id, or null when there is none. */
@@ -153,6 +175,8 @@ export interface RoomState {
    * tracker. Host-only read and write, like `night`.
    */
   readonly witch: WitchState;
+  /** ADDITION (bugfix B3): `/rooms/{code}/thief`, the Thief's first-night turn. */
+  readonly thief: ThiefState;
 }
 
 // ---------------------------------------------------------------------------
@@ -179,6 +203,10 @@ export type GameErrorCode =
   | 'night-locked'
   | 'night-not-locked'
   | 'no-witch'
+  | 'not-thief'
+  | 'thief-turn-over'
+  | 'no-spares'
+  | 'must-take'
   | 'start-rule-failed'
   | 'invalid-player-count'
   | 'invalid-role'
@@ -322,6 +350,16 @@ export interface SetPotionUsedAction extends ActionBase {
   readonly potion: Potion;
   readonly used: boolean;
 }
+/**
+ * The Thief's first-night choice (bugfix B3), sent from the Thief's own phone:
+ * take spare 0 or 1 (the Thief card leaves the game unseen), or keep the Thief
+ * card. Only the player holding the Thief card may send it, during the first
+ * night, once; "keep" is refused when both spares are Werewolves.
+ */
+export interface ThiefSwapAction extends ActionBase {
+  readonly type: 'thiefSwap';
+  readonly pick: ThiefPick;
+}
 /** Host ends the game. */
 export interface EndGameAction extends ActionBase { readonly type: 'endGame' }
 /** Host picks who hosts the next game (or keeps hosting) and returns to the lobby. */
@@ -348,6 +386,7 @@ export type Action =
   | UndoConfirmAction
   | RevealAction
   | SetPotionUsedAction
+  | ThiefSwapAction
   | EndGameAction
   | ChooseNextHostAction;
 

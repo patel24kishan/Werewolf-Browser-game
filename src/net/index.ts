@@ -41,6 +41,8 @@ export {
   META_HOST_ONLINE_FIELD,
   PLAYER_ACTIVITY_FIELD,
   ROOM_SECTIONS,
+  THIEF_FIELDS,
+  THIEF_TURN_SECTIONS,
   metaFieldPath,
   metaHostOnlinePath,
   metaLastActivePath,
@@ -51,9 +53,11 @@ export {
   playerFieldPath,
   roomRoot,
   sectionPath,
+  thiefFieldPath,
   type PerPlayerSection,
   type PlayerField,
   type RoomSection,
+  type ThiefField,
 } from './paths';
 export { buildRoomState, diffRoomState, parseHostOnline, type RawRoom } from './roomData';
 export { SERVER_TIMESTAMP, isServerTimestamp, parsePath, type JsonValue } from './tree';

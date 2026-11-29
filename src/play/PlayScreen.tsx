@@ -8,6 +8,7 @@ import { useRoom } from '@/ui/useRoom';
 import { HostAwayOverlay } from './HostAwayOverlay';
 import { PlayerView } from './PlayerView';
 import { PlayerLobby, type LobbyPlayer } from './PlayerLobby';
+import { thiefTurnFor } from './ThiefTurn';
 
 function Message({ title, body, onStart }: { title: string; body?: string; onStart: () => void }) {
   return (
@@ -91,6 +92,7 @@ export function PlayScreen() {
       killedAt={event?.killedAt}
       isSheriff={state.sheriff === view.myId}
       notice={state.meta.status === 'over' ? 'Game over. The host is setting up the next game.' : undefined}
+      thiefTurn={thiefTurnFor(state, view.myId, room)}
     />,
   );
 }

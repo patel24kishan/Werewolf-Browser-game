@@ -5,13 +5,15 @@ import { lookupRole } from '@/card/RoleCard';
 export interface CardOverlayProps {
   name: string;
   role: string;
+  /** A short line under the power (e.g. "Swapped from the Thief"). */
+  note?: string;
   onClose: () => void;
   /** The element to give focus back to on close (the player's name button). */
   returnTo: HTMLElement | null;
 }
 
 /** Full-screen card view (70% black). Tap anywhere, the X or Escape closes it. */
-export function CardOverlay({ name, role, onClose, returnTo }: CardOverlayProps) {
+export function CardOverlay({ name, role, note, onClose, returnTo }: CardOverlayProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const info = lookupRole(role);
 
@@ -57,6 +59,7 @@ export function CardOverlay({ name, role, onClose, returnTo }: CardOverlayProps)
       <div className="cardview__caption">
         <h2 className="cardview__role">{info.name}</h2>
         <p className="cardview__power">{info.power}</p>
+        {note ? <p className="cardview__note">{note}</p> : null}
       </div>
       <p className="caption">Tap anywhere to close</p>
     </div>

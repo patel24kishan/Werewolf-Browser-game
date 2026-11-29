@@ -5,13 +5,20 @@
  * - **Least privilege.** Until `meta` says this client is the host, it listens
  *   only to `meta`, `deck`, `players`, `sheriff`, its own `cards/{myId}` and its
  *   own `events/{myId}`. Only the host listens to `cards`, `spares`, `night`,
- *   `witch` and `events` as a whole. When `meta.hostId` changes (handover), the
- *   listeners are swapped and the host-only data is dropped from the old
- *   host's view.
+ *   `witch`, `thief` and `events` as a whole. When `meta.hostId` changes
+ *   (handover), the listeners are swapped and the host-only data is dropped
+ *   from the old host's view.
+ * - **The Thief's turn** (bugfix B3). A player whose own card is the Thief
+ *   also listens to `thief` during a night, and to `spares` only while its
+ *   first-night turn is open (`status === 'night'` and `thief.done` not
+ *   true), the same window the database rules allow. Once it swaps (its card is no longer the
+ *   Thief), keeps its card or the host reveals the night, both listeners are
+ *   dropped with their data. They never hold back `loaded`.
  * - **One write per action.** `dispatch` applies the action to the current view
  *   with `applyAction`, diffs old and new state onto the layout and sends only
  *   the changed paths as one multi-path `update` (so deal and reveal are atomic).
- *   A player's actions may only change `players/{myId}`.
+ *   A player's actions may only change `players/{myId}`, and the Thief's swap
+ *   only `cards/{myId}`, `thief/done` and `thief/by`.
  * - **Untrusted data.** Backend values are parsed defensively (`roomData.ts`);
  *   malformed data never throws, it just reads as missing.
  * - **Presence.** While this client has a player record, it keeps an
@@ -45,7 +52,7 @@ import {
   type PlayerId,
   type RoomState,
 } from '@/game';
-import { buildRoomState, diffRoomState, parseHostOnline, parseMeta, type RawRoom } from './roomData';
+import { buildRoomState, diffRoomState, parseCard, parseHostOnline, parseMeta, parseThief, type RawRoom } from './roomData';
 import type { DisconnectHandle, RoomBackend, Unsubscribe } from './RoomBackend';
 import { ROOM_CODE_PATTERN } from './roomCode';
 import {
@@ -58,6 +65,7 @@ import {
   playerLastSeenPath,
   roomRoot,
   sectionPath,
+  thiefFieldPath,
 } from './paths';
 import { SERVER_TIMESTAMP } from './tree';
 
@@ -98,8 +106,9 @@ export interface RoomView {
   readonly hostOnline: boolean | null;
   /**
    * The room as this client may see it, or null when it does not exist. For a
-   * player, `cards` and `events` hold only its own entry, and `night`,
-   * `spares` and `witch` are always empty (both potions unused).
+   * player, `cards` and `events` hold only its own entry, and `night` and
+   * `witch` are always empty (both potions unused). `spares` and `thief` are
+   * empty (fresh) too, except for the Thief during its first-night turn (B3).
    */
   readonly state: RoomState | null;
 }
@@ -152,8 +161,14 @@ type SourceKey =
   | 'night'
   | 'events'
   | 'witch'
+  | 'thief'
   | 'myCard'
-  | 'myEvent';
+  | 'myEvent'
+  | 'myThief'
+  | 'mySpares';
+
+/** A player's Thief-turn sources (B3): added and dropped during the game, so they never hold back `loaded`. */
+const OPTIONAL_SOURCES: ReadonlySet<SourceKey> = new Set<SourceKey>(['myThief', 'mySpares']);
 
 function fail(code: RoomErrorCode, message: string): DispatchResult {
   return { ok: false, error: { code, message } };
@@ -203,14 +218,40 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
       m.set('night', sectionPath(code, 'night'));
       m.set('events', sectionPath(code, 'events'));
       m.set('witch', sectionPath(code, 'witch'));
+      m.set('thief', sectionPath(code, 'thief'));
     } else {
       m.set('myCard', playerEntryPath(code, 'cards', myId));
       m.set('myEvent', playerEntryPath(code, 'events', myId));
+      // B3: only the Thief, only at night, and the spares only while its turn is open (as the rules allow).
+      if (parseCard(raw.get('myCard'))?.role === 'thief' && parseMeta(raw.get('meta'))?.status === 'night') {
+        m.set('myThief', sectionPath(code, 'thief'));
+        if (delivered.has('myThief') && !parseThief(raw.get('myThief')).done) m.set('mySpares', sectionPath(code, 'spares'));
+      }
     }
     return m;
   }
 
+  let syncing = false;
+  let resync = false;
+
+  /** Brings the listeners in line with `wantedSources`. Re-entrant calls (a synchronous first value) run again after. */
   function syncListeners(): void {
+    if (syncing) {
+      resync = true;
+      return;
+    }
+    syncing = true;
+    try {
+      do {
+        resync = false;
+        syncOnce();
+      } while (resync && !closed);
+    } finally {
+      syncing = false;
+    }
+  }
+
+  function syncOnce(): void {
     const wanted = wantedSources(isHost);
     for (const [key, entry] of [...listeners]) {
       if (wanted.has(key)) continue;
@@ -242,12 +283,10 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
     raw.set(key, value);
     delivered.add(key);
     if (key === 'meta') {
-      const nowHost = parseMeta(value)?.hostId === myId;
-      if (nowHost !== isHost) {
-        isHost = nowHost;
-        syncListeners();
-      }
+      isHost = parseMeta(value)?.hostId === myId;
     }
+    // The host changed, or (for a player) its card, the status or the Thief's turn: maybe other listeners.
+    if (key === 'meta' || key === 'myCard' || key === 'myThief') syncListeners();
     refresh();
   }
 
@@ -265,6 +304,7 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
           night: raw.get('night'),
           events: raw.get('events'),
           witch: raw.get('witch'),
+          thief: raw.get('thief'),
         }
       : {
           meta: raw.get('meta'),
@@ -273,13 +313,15 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
           cards: cards == null ? null : { [myId]: cards },
           sheriff: raw.get('sheriff'),
           events: event == null ? null : { [myId]: event },
+          spares: raw.get('mySpares'),
+          thief: raw.get('myThief'),
         };
     return buildRoomState(input);
   }
 
   function refresh(): void {
     const state = rebuildState();
-    const loaded = [...listeners.keys()].every((k) => delivered.has(k));
+    const loaded = [...listeners.keys()].every((k) => OPTIONAL_SOURCES.has(k) || delivered.has(k));
     const hostOnline = state === null ? null : parseHostOnline(raw.get('meta'));
     view = { code, myId, loaded, exists: state !== null, isHost: isHost && state !== null, hostOnline, state };
     if (loaded) for (const resolve of loadWaiters.splice(0)) resolve(view);
@@ -430,6 +472,15 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
     return new Promise((resolve) => loadWaiters.push(resolve));
   }
 
+  /** What a player's action may write: its own record, plus (the Thief's swap) its card and the turn marker. */
+  function playerWritablePaths(type: Action['type']): string[] {
+    const paths = [playerEntryPath(code, 'players', myId)];
+    if (type === 'thiefSwap') {
+      paths.push(playerEntryPath(code, 'cards', myId), thiefFieldPath(code, 'done'), thiefFieldPath(code, 'by'));
+    }
+    return paths;
+  }
+
   async function runDispatch(input: RoomAction): Promise<DispatchResult> {
     if (closed) return fail('closed', 'The room is closed.');
     const current = await whenLoaded();
@@ -440,8 +491,8 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
     if (!result.ok) return result;
     const diff = diffRoomState(code, current.state, result.state);
     if (!current.isHost) {
-      const mine = playerEntryPath(code, 'players', myId);
-      const outside = Object.keys(diff).find((p) => !isWithin(p, mine));
+      const allowed = playerWritablePaths(action.type);
+      const outside = Object.keys(diff).find((p) => !allowed.some((prefix) => isWithin(p, prefix)));
       if (outside !== undefined) return fail('forbidden-write', 'A player can only change their own record.');
     }
     const writes = withActivity(diff, current.isHost);

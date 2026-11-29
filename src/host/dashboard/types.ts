@@ -9,6 +9,8 @@ export interface DashPlayer {
   killed: boolean;
   /** Holds the Sheriff card (also when dead). */
   sheriff?: boolean;
+  /** Took a spare card as the Thief on the first night (B3): `role` is the card taken. */
+  wasThief?: boolean;
 }
 
 export type DashStatus = 'dealt' | 'night' | 'day';

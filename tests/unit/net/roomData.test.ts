@@ -32,7 +32,7 @@ describe('buildRoomState (untrusted data)', () => {
     const hostile = { get hostId() { throw new Error('boom'); } };
     expect(buildRoomState({ meta: hostile })).toBeNull();
     for (const junk of [null, 7, 'x', [], [1, 2], true]) {
-      expect(() => buildRoomState({ meta: junk, deck: junk, players: junk, cards: junk, spares: junk, sheriff: junk, night: junk, events: junk, witch: junk })).not.toThrow();
+      expect(() => buildRoomState({ meta: junk, deck: junk, players: junk, cards: junk, spares: junk, sheriff: junk, night: junk, events: junk, witch: junk, thief: junk })).not.toThrow();
     }
   });
 
@@ -50,6 +50,7 @@ describe('buildRoomState (untrusted data)', () => {
       night: { killed: { p1: true, p2: 'true', constructor: true }, locked: 1 },
       events: { p1: { killedAt: 5 }, p2: { killedAt: 'soon' } },
       witch: { healUsed: 'true', poisonUsed: true, extra: 1 },
+      thief: { done: 'true', by: 'a/b', extra: 1 },
     });
     expect(state).toEqual({
       meta: { hostId: 'h', hostMode: 'moderating', status: 'night', sheriffOn: true, createdAt: 0 },
@@ -61,6 +62,7 @@ describe('buildRoomState (untrusted data)', () => {
       night: { killed: { p1: true }, locked: false },
       events: { p1: { killedAt: 5 } },
       witch: { healUsed: false, poisonUsed: true },
+      thief: { done: false, by: null },
     });
     expect(Object.keys(state!.players)).toEqual(['p1']);
     expect(({} as Record<string, unknown>).name).toBeUndefined();
@@ -154,6 +156,8 @@ describe('diffRoomState', () => {
       'rooms/K7QX/meta/status': 'day',
       'rooms/K7QX/players/p2/alive': false,
       'rooms/K7QX/events/p2': { killedAt: 1234 },
+      // B3: the lobby has the Thief, so the first reveal also ends the Thief's turn.
+      'rooms/K7QX/thief/done': true,
     });
   });
 

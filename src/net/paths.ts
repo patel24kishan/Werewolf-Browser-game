@@ -3,18 +3,19 @@
  * against `ROOM_CODE_PATTERN` and every id with `isSafeId`, so no unchecked
  * string ever becomes part of a database path.
  *
- * Layout (`design/companion-architecture.md`, "Data layout", plus `spares` and `witch`):
+ * Layout (`design/companion-architecture.md`, "Data layout", plus `spares`, `witch` and `thief`):
  *
  * ```
  * rooms/{code}/meta            host writes; everyone in the room reads (+ lastActive stamp, hostOnline flag)
  * rooms/{code}/deck            host writes; everyone reads
  * rooms/{code}/players/{id}    that player writes name/ready/connected/lastSeen; host writes all
- * rooms/{code}/cards/{id}      { role }: that player and the host read; host writes
- * rooms/{code}/spares          host only (Thief leftovers)
+ * rooms/{code}/cards/{id}      { role }: that player and the host read; host writes (the Thief may swap its own, B3)
+ * rooms/{code}/spares          host writes; host reads, and the Thief during its first-night turn (B3)
  * rooms/{code}/sheriff         host writes; everyone reads
  * rooms/{code}/night           host only (orchestrator decision: never readable by players)
  * rooms/{code}/events/{id}     that player reads; host writes
  * rooms/{code}/witch           host only ({ healUsed, poisonUsed }: the potion tracker)
+ * rooms/{code}/thief           { done, by }: host and the Thief read; host writes, the Thief closes its own turn (B3)
  * ```
  */
 import { isSafeId } from '@/game';
@@ -22,12 +23,24 @@ import { BackendError } from './errors';
 import { ROOM_CODE_PATTERN } from './roomCode';
 
 /** Top-level sections of a room. */
-export const ROOM_SECTIONS = ['meta', 'deck', 'players', 'cards', 'spares', 'sheriff', 'night', 'events', 'witch'] as const;
+export const ROOM_SECTIONS = ['meta', 'deck', 'players', 'cards', 'spares', 'sheriff', 'night', 'events', 'witch', 'thief'] as const;
 /** One top-level section of a room. */
 export type RoomSection = (typeof ROOM_SECTIONS)[number];
 
 /** Sections only the host may ever read (players never subscribe to them). */
-export const HOST_ONLY_SECTIONS: readonly RoomSection[] = ['spares', 'night', 'witch'];
+export const HOST_ONLY_SECTIONS: readonly RoomSection[] = ['night', 'witch'];
+
+/**
+ * Sections the host reads, and the player holding the Thief card reads during
+ * its first-night turn (bugfix B3): `thief` while it holds the Thief card,
+ * `spares` only while the turn is open. Nobody else ever subscribes to them.
+ */
+export const THIEF_TURN_SECTIONS: readonly RoomSection[] = ['spares', 'thief'];
+
+/** Fields of `thief`. */
+export const THIEF_FIELDS = ['done', 'by'] as const;
+/** One field of `thief`. */
+export type ThiefField = (typeof THIEF_FIELDS)[number];
 
 /** Sections keyed by player id. */
 export type PerPlayerSection = 'players' | 'cards' | 'events';
@@ -129,6 +142,14 @@ export function playerFieldPath(code: string, id: string, field: PlayerField): s
     throw new BackendError('invalid-path', `Unknown player field "${String(field)}".`);
   }
   return `${playerEntryPath(code, 'players', id)}/${field}`;
+}
+
+/** `rooms/{code}/thief/{field}` */
+export function thiefFieldPath(code: string, field: ThiefField): string {
+  if (!(THIEF_FIELDS as readonly string[]).includes(field)) {
+    throw new BackendError('invalid-path', `Unknown thief field "${String(field)}".`);
+  }
+  return `${sectionPath(code, 'thief')}/${field}`;
 }
 
 /** `rooms/{code}/night/locked` */

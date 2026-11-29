@@ -80,6 +80,7 @@
           ".read": "auth != null && auth.uid === root.child('rooms/' + $code + '/meta/hostId').val()",
           "$pid": {
             ".read": "auth != null && (auth.uid === $pid || auth.uid === root.child('rooms/' + $code + '/meta/hostId').val())",
+            ".write": "auth != null && auth.uid === $pid && data.child('role').val() === 'thief' && root.child('rooms/' + $code + '/meta/status').val() === 'night' && root.child('rooms/' + $code + '/thief/done').val() !== true && newData.child('role').isString() && (newData.child('role').val() === root.child('rooms/' + $code + '/spares/0').val() || newData.child('role').val() === root.child('rooms/' + $code + '/spares/1').val()) && newData.parent().parent().child('thief/done').val() === true && newData.parent().parent().child('thief/by').val() === $pid",
             ".validate": "$pid.length <= 128 && $pid.matches(/^[A-Za-z0-9_-]+$/) && newData.hasChildren(['role'])",
             "role": {
               ".validate": "newData.isString() && (newData.val() === 'werewolf' || newData.val() === 'villager' || newData.val() === 'seer' || newData.val() === 'witch' || newData.val() === 'hunter' || newData.val() === 'cupid' || newData.val() === 'little-girl' || newData.val() === 'thief')"
@@ -90,7 +91,7 @@
           }
         },
         "spares": {
-          ".read": "auth != null && auth.uid === root.child('rooms/' + $code + '/meta/hostId').val()",
+          ".read": "auth != null && (auth.uid === root.child('rooms/' + $code + '/meta/hostId').val() || (root.child('rooms/' + $code + '/cards/' + auth.uid + '/role').val() === 'thief' && root.child('rooms/' + $code + '/meta/status').val() === 'night' && root.child('rooms/' + $code + '/thief/done').val() !== true))",
           "$i": {
             ".validate": "$i.length <= 2 && $i.matches(/^[0-9]+$/) && newData.isString() && (newData.val() === 'werewolf' || newData.val() === 'villager' || newData.val() === 'seer' || newData.val() === 'witch' || newData.val() === 'hunter' || newData.val() === 'cupid' || newData.val() === 'little-girl' || newData.val() === 'thief')"
           }
@@ -134,6 +135,20 @@
           },
           "poisonUsed": {
             ".validate": "newData.isBoolean()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "thief": {
+          ".read": "auth != null && (auth.uid === root.child('rooms/' + $code + '/meta/hostId').val() || root.child('rooms/' + $code + '/cards/' + auth.uid + '/role').val() === 'thief')",
+          "done": {
+            ".write": "auth != null && root.child('rooms/' + $code + '/cards/' + auth.uid + '/role').val() === 'thief' && root.child('rooms/' + $code + '/meta/status').val() === 'night' && root.child('rooms/' + $code + '/thief/done').val() !== true && newData.val() === true && (newData.parent().parent().child('cards/' + auth.uid + '/role').val() !== 'thief' || !(root.child('rooms/' + $code + '/spares/0').val() === 'werewolf' && root.child('rooms/' + $code + '/spares/1').val() === 'werewolf'))",
+            ".validate": "newData.isBoolean()"
+          },
+          "by": {
+            ".write": "auth != null && root.child('rooms/' + $code + '/cards/' + auth.uid + '/role').val() === 'thief' && root.child('rooms/' + $code + '/meta/status').val() === 'night' && root.child('rooms/' + $code + '/thief/done').val() !== true && newData.val() === auth.uid && newData.parent().parent().child('cards/' + auth.uid + '/role').val() !== 'thief'",
+            ".validate": "newData.isString() && newData.val().length <= 128 && newData.val().matches(/^[A-Za-z0-9_-]+$/)"
           },
           "$other": {
             ".validate": false

@@ -15,6 +15,7 @@ import {
   MIN_WEREWOLVES,
   compareOrdinal,
   emptyNight,
+  freshThief,
   freshWitch,
   getCardMix,
   getOwn,
@@ -37,6 +38,7 @@ import {
   type RoomState,
   type RoomStatus,
   type SpecialRoleId,
+  type ThiefState,
   type WitchState,
 } from '@/game';
 import {
@@ -49,6 +51,7 @@ import {
   playerEntryPath,
   playerFieldPath,
   sectionPath,
+  thiefFieldPath,
 } from './paths';
 
 const STATUSES: readonly RoomStatus[] = ['lobby', 'dealt', 'night', 'day', 'over'];
@@ -221,6 +224,14 @@ export function parseWitch(raw: unknown): WitchState {
   return { healUsed: own(obj, 'healUsed') === true, poisonUsed: own(obj, 'poisonUsed') === true };
 }
 
+/** `thief`: the turn is over only when `done` is exactly `true`; `by` is a safe id or null. */
+export function parseThief(raw: unknown): ThiefState {
+  const obj = asObject(raw);
+  if (!obj) return freshThief();
+  const by = own(obj, 'by');
+  return { done: own(obj, 'done') === true, by: isSafeId(by) ? by : null };
+}
+
 /** One `events/{id}`, or null unless it has a finite `killedAt`. */
 export function parseEvent(raw: unknown): AttackEvent | null {
   const obj = asObject(raw);
@@ -253,6 +264,7 @@ export interface RawRoom {
   readonly night?: unknown;
   readonly events?: unknown;
   readonly witch?: unknown;
+  readonly thief?: unknown;
 }
 
 /** Builds a `RoomState` from raw data, or null when `meta` is missing or unusable. Never throws. */
@@ -270,6 +282,7 @@ export function buildRoomState(raw: RawRoom): RoomState | null {
       night: parseNight(raw.night),
       events: parseEvents(raw.events),
       witch: parseWitch(raw.witch),
+      thief: parseThief(raw.thief),
     };
   } catch {
     return null; // e.g. a throwing getter on hostile input
@@ -327,7 +340,9 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
  * Granularity: `meta/{field}`, whole `deck`, `players/{id}/{field}` (whole
  * record when added, `null` when removed), `cards/{id}`, whole `spares`,
  * `sheriff`, `night/locked`, `night/killed/{id}`, `events/{id}`, whole `witch`
- * (`null` once both potions are unused again).
+ * (`null` once both potions are unused again), `thief/done` (`true` or `null`)
+ * and `thief/by`. The Thief's own swap is therefore exactly `cards/{id}`,
+ * `thief/done` and `thief/by`, the paths the rules let the Thief write.
  *
  * The activity stamps (`meta/lastActive`, `players/{id}/lastSeen`) and the
  * host presence flag (`meta/hostOnline`) are not in `RoomState`, so they are
@@ -392,6 +407,9 @@ export function diffRoomState(code: string, before: RoomState, after: RoomState)
   if (before.witch.healUsed !== after.witch.healUsed || before.witch.poisonUsed !== after.witch.poisonUsed) {
     writes[sectionPath(code, 'witch')] = encodeWitch(after.witch);
   }
+
+  if (before.thief.done !== after.thief.done) writes[thiefFieldPath(code, 'done')] = after.thief.done ? true : null;
+  if (before.thief.by !== after.thief.by) writes[thiefFieldPath(code, 'by')] = after.thief.by;
 
   return writes;
 }
