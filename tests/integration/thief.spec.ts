@@ -59,6 +59,11 @@ interface ThiefGame {
   spares: string[];
 }
 
+// Each deal now includes A2's 3.5 s deal countdown, and thiefGame re-deals when the
+// Thief lands among the spares (about 2 deals in 7), so three deals can pass the
+// default 30 s. A longer limit for this file only; no assertion changes.
+test.describe.configure({ timeout: 120_000 });
+
 /**
  * Moderating host, 5 players, Thief selected (deck 7 = 5 + 2 spares), dealt,
  * Sheriff skipped, retried until a player holds the Thief.

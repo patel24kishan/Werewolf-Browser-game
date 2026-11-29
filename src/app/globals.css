@@ -1190,6 +1190,83 @@ a:hover {
   }
 }
 
+/* ---- A3: dealer-style card arrival (transform and opacity only) ---- */
+.card-arrive {
+  position: relative;
+  isolation: isolate;
+  /* easeOutCubic: gentler than easeOutQuint, so the fall and spin stay visible
+     for ~250 ms instead of ~120 ms, reading as a dealt card sliding in. */
+  animation: card-arrive 600ms cubic-bezier(0.33, 1, 0.68, 1) both;
+  will-change: transform;
+}
+/* The arrival replaces the card's own mount fade. */
+.card-arrive .rcard {
+  animation: none;
+}
+.card-arrive::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: -1;
+  width: min(300px, 100%);
+  aspect-ratio: 1;
+  margin-left: calc(min(300px, 100%) / -2);
+  border-radius: 26px;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  pointer-events: none;
+  animation: card-arrive-shadow 600ms ease-out both;
+}
+@keyframes card-arrive {
+  0% {
+    transform: translateY(-110vh) rotate(-14deg);
+  }
+  80% {
+    transform: translateY(6px) rotate(1.5deg);
+  }
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+}
+@keyframes card-arrive-shadow {
+  0%,
+  45% {
+    opacity: 0;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes card-arrive-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* Reduced motion: a plain 200ms fade, no travel and no spin. */
+.card-arrive[data-arrive='reduced'] {
+  animation: card-arrive-fade 200ms linear both;
+  will-change: opacity;
+}
+.card-arrive[data-arrive='reduced']::after {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-arrive {
+    animation: card-arrive-fade 200ms linear both;
+    will-change: opacity;
+  }
+  .card-arrive::after {
+    display: none;
+  }
+}
+
 /* ---- Host dashboard, confirm, dawn (feature 8) ---- */
 .btn--danger {
   height: 60px;

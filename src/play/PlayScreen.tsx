@@ -104,6 +104,7 @@ export function PlayScreen() {
               holdAttack={covered}
               holdArrival={dealCovered}
               arrivedLive={arrival.arrivedLive}
+              dealAt={arrival.dealAt}
             />
           )}
         </RevealCountdown>

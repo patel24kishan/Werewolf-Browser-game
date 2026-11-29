@@ -119,6 +119,7 @@ export function HostScreen() {
                       holdAttack={covered}
                       holdArrival={dealCovered}
                       arrivedLive={arrival.arrivedLive}
+                      dealAt={arrival.dealAt}
                       actions={[...(openSheriff ? [{ label: 'Sheriff', onClick: openSheriff }] : []), { label: 'End game', onClick: () => setEndOpen(true) }]}
                     />
                   )}

@@ -2,7 +2,7 @@
 import { CodePill } from '@/ui/CodePill';
 import { useState, useSyncExternalStore } from 'react';
 import type { ThiefPick } from '@/game';
-import { RoleCard, lookupRole } from '@/card/RoleCard';
+import { RoleCard, lookupRole, usePrefersReducedMotion } from '@/card/RoleCard';
 import { PageShell } from '@/ui/components';
 import { AttackOverlay } from './AttackOverlay';
 import { useAudioUnlock } from './attackEffects';
@@ -35,6 +35,8 @@ export interface CardScreenProps {
    * `data-arrived-live` on the card area; A3's arrival animation keys off it.
    */
   arrivedLive?: boolean;
+  /** The deal this card belongs to (`DealArrival.dealAt`): A3's arrival plays once per deal. */
+  dealAt?: number | null;
 }
 
 /** The player's card: arrives face down, tap to reveal, tap again to hide. Never persisted. */
@@ -51,8 +53,12 @@ export function CardScreen({
   holdAttack,
   holdArrival = false,
   arrivedLive = false,
+  dealAt = null,
 }: CardScreenProps) {
   const [faceUp, setFaceUp] = useState(false);
+  const reducedMotion = usePrefersReducedMotion();
+  // A3: the dealer-style arrival plays only for a phone that watched the deal countdown finish.
+  const arrives = arrivedLive && dealAt !== null;
   // B3: after the Thief's choice. A new card arrives face down and is named once, in words.
   const [shownRole, setShownRole] = useState(role);
   const [thiefOutcome, setThiefOutcome] = useState<string | null>(null);
@@ -97,7 +103,14 @@ export function CardScreen({
         {announce}
       </p>
       <div className="cardscreen" data-arrived-live={arrivedLive ? 'true' : 'false'}>
-        <RoleCard role={role} faceUp={faceUp} onToggle={() => setFaceUp((v) => !v)} nameTag="h1" />
+        {/* Keyed on the deal: a new deal remounts the wrapper, so the one-shot animation plays again. */}
+        <div
+          key={dealAt ?? 'none'}
+          className={arrives ? 'card-arrive' : undefined}
+          data-arrive={arrives ? (reducedMotion ? 'reduced' : 'full') : undefined}
+        >
+          <RoleCard role={role} faceUp={faceUp} onToggle={() => setFaceUp((v) => !v)} nameTag="h1" />
+        </div>
         {faceUp ? null : <h1 className="title title--md center">Your card has arrived</h1>}
         <p className="cardscreen__hint">{faceUp ? 'Tap the card again to hide it' : 'Tap the card to flip it'}</p>
         {thiefOutcome ? (
