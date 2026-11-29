@@ -597,7 +597,7 @@ A scripted real game ran against the production build and project `kk-werewolf-k
   - Evidence: `production/qa/evidence/firebase-live/1..6`.
 - **Leftover rooms:** debugging runs that failed mid-game left orphan rooms in the database (codes such as 6R9E, 6F82, 3AGS, 6MT3, 793B). Their hosts' sessions are gone, so only the project owner can delete them, from the Realtime Database console.
 
-## Deploy config (Firebase Hosting), 2026-11-27, not yet deployed
+## Deploy config (Firebase Hosting), 2026-11-27
 
 - **`firebase.json`:**
   - Hosting serves `out/` with `cleanUrls`, so `/join` maps to `join.html`, and the database rules come from `database.rules.json`.
@@ -616,3 +616,299 @@ A scripted real game ran against the production build and project `kk-werewolf-k
 - **`npm run deploy`** runs the build, then the check, then `npx firebase-tools@15.37.0 deploy --only hosting,database`.
 - **`.gitignore`** now covers `/.firebase/` and the debug logs.
 - **Not done:** the user must run `npx firebase-tools login` once. The deploy itself waits for the user's explicit go-ahead.
+
+## Deployed, 2026-11-27
+
+- **Live at https://kk-werewolf-kill-or-be-killed.web.app.** Deployed with `npm run deploy`, which ran the build, then the safety check, then `firebase-tools@15.37.0 deploy --only hosting,database`.
+  - The safety check passed.
+  - The database rules were validated and released.
+  - 64 hosting files were uploaded and released.
+- **Verified on the live site:**
+  - `/`, `/join?code=…`, `/play`, `/host` and the card art return 200, and unknown paths return 404.
+  - The headers are present: CSP `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, referrer policy, and a camera-only-on-self permissions policy.
+  - A full scripted game through the public URL (a host and 5 separate guest contexts, from create through reveal and end session) passed with no page errors.
+- **Follow-up:** extensionless page URLs (`/join`, `/play`, `/host`) get Firebase's default `Cache-Control: max-age=3600`, because the `no-cache` rule only matches `**/*.html`. After a redeploy, phones may show the old version for up to an hour. The fix is a header rule for extensionless paths, followed by a redeploy.
+
+## ⏸ Session hand-off, 2026-11-27 (resume tomorrow)
+
+**Where things stand**
+- **Live:** https://kk-werewolf-kill-or-be-killed.web.app. The user confirmed it works. Hosting and the database rules were deployed from commit `6660f3f`.
+- **Git:**
+  - `main` is at `6660f3f` and pushed.
+  - The current branch is **`fix/user-experience`**, local and not pushed, created from `main` for the next round of UX fixes.
+  - Uncommitted on it: this log, and `assets/share/werewolf-site-qr.png` and `.svg` (the QR code for the live site, decode-verified).
+- **Tests at last run:** 339 unit, 19 browser (memory backend), 14 live (`npm run test:live` against the project), and 5 of 5 scripted real games through Firebase.
+- **Firebase:**
+  - Project `kk-werewolf-kill-or-be-killed` on the free Spark plan.
+  - `.env.local` is complete (git-ignored).
+  - The Firebase CLI is logged in on this PC.
+  - Deploy with `npm run deploy`, which runs the build, then the safety check, then the deploy. It is outward-facing, so always ask before deploying.
+
+**To do next (user: "more fixes tomorrow")**
+1. **Page caching:** extensionless page URLs (`/join`, `/play`, `/host`) are served with `Cache-Control: max-age=3600`. Add a `no-cache` header rule for them in `firebase.json`, then redeploy after the user approves.
+2. **More UX fixes:** the user will list them. Work on `fix/user-experience`.
+3. **Housekeeping:**
+   - Decide whether to commit `assets/share/`.
+   - Remind the user to delete the leftover debug rooms (`rooms/*` in the Realtime Database console, for example 6R9E, 6F82, 3AGS, 6MT3, 793B).
+4. **Optional, from the audit:**
+   - Room cleanup and per-user limits (needs-validation leads 2 and 3).
+   - Test whether a former host's listener survives handover (lead 1). This can now run against the live project.
+   - The audit's deferred units, and hardening such as look-alike names and lobby flooding.
+
+**How to resume:** read this section, run `git status` on `fix/user-experience`, run `npm test`, and ask the user for the UX list.
+
+---
+
+# UX round: bugfix.md (started 2026-11-28)
+
+**Blueprint:** `bugfix.md` (the user named it in place of plan.md). Not edited during the build.
+**Branch:** `fix/user-experience`. The user asked for one commit per ID once it is tested, and to stop after the Enhancements and wait for a go-ahead. This log stays uncommitted, as the user asked on 2026-11-27.
+**Security:** the cloudflare `security-audit` skill, loaded in guidance mode. The repo's own `my-game:security-audit` (a game cheat checklist) is not the one builditnow names, so it is not used.
+**Design:** `design-system/MASTER.md` (reused) plus the mockups in `design/mockups/`.
+
+## Baseline (before E1)
+- `npx vitest run`: 31 files, **339 passed**.
+- `npx playwright test`: **19 passed**. The run re-renders the screenshots in `production/qa/evidence/feature-*`; those re-renders are not committed.
+- `npm run typecheck`, `npm run lint`: clean.
+
+## Order
+E1, E2, E3, E4, E6, E7 (E5 dropped). Then STOP for the user's go-ahead. Later: B1, B2, B3, A1, A2, A3, K1.
+
+## Assumptions
+- A1's no-deaths screen will use the suggested "Everyone survived the night" (the user didn't answer).
+- B2 covers the host only (the user didn't answer the players question).
+
+## Parallel plan (the user asked for parallel builds where safe)
+A read-only planning agent mapped which files each feature touches. E2 and E4 were built alongside E1, each in its own git worktree, then squash-merged one at a time. E6 started once E1 was committed. E3 runs alongside E6: they touch different parts of the same files (meta and presence vs the deck). E7 waits for E6.
+
+## E1: Witch potion tracker. Status: committed `4fd55b0`
+- **Model:** Opus builder; Opus integration-test writer.
+- **Files:** `src/game/{types,state,index,reducer}.ts`, `src/net/{paths,roomData,room}.ts`, `database.rules.json` (`witch`, host-only read), `src/host/dashboard/{PotionTracker(new),Dashboard,HostGame,types}.tsx`, `globals.css`. Tests: new `tests/unit/game/reducer-witch.test.ts`, `tests/unit/dashboard/potions.test.tsx`, additions in `tests/unit/net/*`, `tests/live/rules.live.test.ts` (not run), and `tests/integration/potions.spec.ts`.
+- **Tests:** unit 366 passed; browser 21 passed (I ran both).
+- **Security:** no confirmed findings. The state is host-only in the rules, in the reducer and in the subscriptions.
+- **Design:** matches MASTER.md; text plus icon state (not colour alone); 48px buttons.
+- **Evidence:** `production/qa/evidence/ux-e1/`.
+- **Assumptions:** "Witch in the deck" means `deck.specialRoles` includes witch, which covers the Thief spare case. New error code `no-witch`.
+
+## E2: game code opens the QR. Status: committed `3cc8b6e`
+- **Model:** Sonnet builder in a worktree; Opus integration-test writer.
+- **Files:** new `src/ui/CodePill.tsx`, used in LobbyStep, NameStep, RolesStep, PlayerLobby, CardScreen and SheriffScreen. SheriffScreen also showed the code, so it was included. `globals.css`. Tests: `tests/unit/ui/codePill.test.tsx`, `tests/integration/codepill.spec.ts`.
+- **Tests:** unit 373 and browser 25 after merging (I ran both).
+- **Security:** none. The QR encodes only `joinUrl(code)`.
+- **Evidence:** `production/qa/evidence/ux-e2/`. Each run re-renders it with a new room code.
+
+## E4: visits counter. Status: committed `820f689`
+- **Model:** Opus builder in a worktree; Opus integration-test writer.
+- **Files:** `src/net/{stats(new),backend,index,FirebaseBackend,MemoryBackend}.ts`, `src/start/{visits,VisitsPill}.ts(x)` (new), `StartScreen.tsx`, `TopBar` gained a `left` slot, `database.rules.json` (top-level `stats/visits`: public read, +1-only write, `$other` closed), `globals.css`. Tests: unit, plus `tests/integration/visits.spec.ts`.
+- **Tests:** unit 414; browser 29 (I ran both).
+- **Fix made by me:** the count's font changed from Cinzel to Inter bold, because Cinzel's "1" reads as "I". Line height 1.5 to match the mockup.
+- **Security:** no confirmed findings. Writes need no sign-in, by design (so visitors get no guest accounts); +1 only. Known limit: someone could bump it one at a time.
+- **Not checked live:** whether the rules see `increment(1)` as data+1 needs the rules deployed.
+- **Evidence:** `production/qa/evidence/ux-e4/start-visits.png`.
+
+## E6: host chooses the Werewolf count. Status: committed `f73fde7`
+- **Model:** Opus builder in a worktree. The worktree started on `main`, and the builder moved its branch onto the E1 commit.
+- **Files:**
+  - **Game core:** `src/game/{types,deck,reducer,rules,state,index}.ts` and `data/rules.json` (`werewolfRange`, `buildDeck(..., werewolves?)`, error `invalid-werewolf-count`).
+  - **Database:** `roomData.ts` (a missing count reads as the suggested one); rules `deck/werewolves` is an integer from 1 to 8, with `*2 < playerCount`.
+  - **UI:** new `CardMixBox.tsx`, plus `RolesStep`, `ReviewStep`, `HostScreen` and `deckInfo`.
+  - **Tests:** `werewolves.test.ts`, `cardMix.test.tsx`, and updated host-setup.spec expectations for the removed hint line.
+- **Tests:** unit 455; browser 29, after the merge (I ran both).
+- **Decision:** with the Thief, the 2 extra Villagers are always added on top, so the count limit uses the base Villagers. That is slightly stricter than the bugfix.md formula, and it matches the rules doc.
+- **Evidence:** `production/qa/evidence/ux-e6/`. Taken from the real memory build at 12 players: suggested 3, set to 4, and Review shows ×4 and ×7 Villagers, 14 cards.
+
+## E7: setup help dropdown. Status: committed `11b0955`
+- **Model:** Sonnet builder in a worktree on top of E6; Opus integration-test writer.
+- **Files:** new `SetupHelp.tsx`, in `RolesStep` (under Sheriff) and `ReviewStep` (under the summary), `globals.css`, `setupHelp.test.tsx`, `setup-help.spec.ts`.
+- **Browser test caught two problems, fixed by me:**
+  - The head button's accessible name included the subtitle, so it also matched "Thief" and broke `host-setup.spec.ts` (strict mode). Now `aria-label="Setup help"` with the subtitle in `aria-describedby`.
+  - The rows showed the browser's default borders. Added `border: 0`.
+- **Tests:** unit 463; browser 32 (I ran both).
+- **Note:** the table intro wording differs from the mockup on purpose, because E6 made the Werewolf count adjustable.
+- **Evidence:** `production/qa/evidence/ux-e7/`.
+
+## E3: room garbage collector. Status: committed `2cadaee`
+- **Model:** Opus builder in a worktree. The worktree started on `main`, and the builder fast-forwarded it to `820f689`.
+- **Files:**
+  - **Net:** `src/net/{tree,MemoryBackend,FirebaseBackend,paths,room,createRoom,roomData,index}.ts`.
+  - **UI:** `src/ui/{roomStorage(new),useRoom}.ts`, `GameOverHost.tsx`, `sheriffStep.ts`.
+  - **Rules and repo:** `database.rules.json` (`meta/lastActive`, `players/$pid/lastSeen`: numbers, `<= now + 300000`), `.gitignore` (re-includes only `.github/workflows/gc-rooms.yml`).
+  - **Cleanup job:** `scripts/gc/{select,run}.mjs` plus `.d.mts` files and `README.md`, `.github/workflows/gc-rooms.yml`.
+  - **Tests:** `tests/unit/gc/*`, `tests/unit/ui/roomStorage.test.tsx`, net tests.
+- **Timestamps:** server time (`{".sv":"timestamp"}` sentinel; the memory backend fills in its own clock). The `src/game` core is untouched.
+- **Merge:** two test-expectation conflicts with E6 (`createRoom.test.ts`, `roomData.test.ts`). I resolved them by combining both features' expectations, without loosening any check.
+- **Tests:** unit 507 (43 files); browser 32 (I ran both).
+- **Not verified live:** server timestamps in multi-path update and onDisconnect, the new rules, and the Admin script against real Firebase. Owner setup is in `scripts/gc/README.md`.
+- **Accepted risk:** a room that becomes active within about 1 second of the hourly run could still be deleted.
+
+## Security pass on all enhancements
+An independent Opus reviewer read `git diff 6660f3f..2cadaee`, source only, without seeing my conclusions.
+- **Confirmed, low: the visit counter can be pushed up without limit.** Anyone can loop +1 writes, because the once-per-day check is client-side. This is the limit bugfix.md E4 explicitly accepted; it cannot set, decrement or delete the counter. **Accepted, not changed.**
+- **Confirmed, informational: the GC job installed an unpinned `firebase-admin` into the step that holds the admin key.** **Fixed** in `855baa7`: `scripts/gc/package.json` with `package-lock.json` (firebase-admin 14.5.1, 134 packages) and `npm ci --ignore-scripts`.
+- **Needs validation: room codes in Actions logs** (is the repo public?). **Fixed anyway** in `855baa7`: counts only. The regression test failed on the old code and passes on the fix.
+- **Needs validation, open: users who aren't guests could be deleted.** `staleGuests` treats any account with empty `providerData` as a guest, which also matches custom-token users. This project enables only Anonymous sign-in, so it is safe as long as no other auth method is added.
+- **Rejected:** non-host reads of witch, night, spares or cards; players writing `meta/lastActive` or another player's `lastSeen`; stamps creating records or resurrecting rooms; future-dating; deletes outside `/rooms`; workflow injection or a PR trigger; client XSS or secrets.
+- **Not verified live:** firebase-admin 14's import paths match what `run.mjs` uses, from documentation; nothing was run against real Firebase.
+
+## ⏸ Stopped after the Enhancements, as the user asked
+Next, on the user's go-ahead: B1, B2, B3, A1, A2, A3, K1. Then a deploy (also needs a go-ahead), because the rules changed.
+
+**Pushed (2026-11-28):** `fix/user-experience` and `main` are both at `931f980` on GitHub (fast-forward). The `docs:` commit added `bugfix.md` and the mockups so the `Story:` references resolve. Not deployed.
+
+---
+
+# Bug round: B1, B2, B3 (branch `bug-fixes`, started 2026-11-28)
+**Blueprint:** the Bug rows of `bugfix.md`. The user asked for `/builditnow` on the bugs, with one commit per ID once it is tested. Animations and K1 are not in this round.
+**Baseline at `931f980`:** unit 507 (43 files), browser 32, typecheck and lint clean.
+**Parallel plan:** B1 (host presence: meta, room, rules, play screens) and B2 (Start, HostScreen, roomStorage) barely overlap, so they run in parallel worktrees pinned to `931f980`. B3 (Thief swap: rules for cards and spares, reducer, card screen) shares the rules, room and roomData files with B1, so it starts after B1 is merged.
+**Assumption:** B2 covers the host only (the user didn't answer the players question).
+
+## B2: host rejoin. Status: committed `1ff5d17`
+- **Model:** Sonnet builder in a worktree; Opus integration-test writer.
+- **Files:** `src/ui/{lastHostRoom,useRejoinableRoom}.ts` (new), `RoomBackend.currentUserId?` (Firebase and Memory, never signs in), `StartScreen`, `HostScreen` (saves the code), `roomStorage` (registers the key), `globals.css` (`.btn__code`). Tests: `tests/unit/start/rejoinGame.test.tsx`, `tests/integration/rejoin.spec.ts`.
+- **Fix made by me:** the browser test showed that any non-host tab in the same browser cleared the shared key and took Rejoin away from the real host. Now the key is cleared only when the room is gone, and on a mismatch the button is just hidden. The regression test failed on the old hook first.
+- **Tests:** unit 517; browser 36.
+- **Evidence:** `production/qa/evidence/bug-b2/`.
+
+## B1: host disconnect screen. Status: committed `6f65a22`
+- **Model:** Opus builder in a worktree (it watched its tests fail first); Opus integration-test writer.
+- **Files:** `src/net/{room,roomData,paths,index}.ts` (`meta/hostOnline`, host onDisconnect, re-queued after a drop, handed over with hosting, cancelled on deleteRoom; `RoomView.hostOnline`), rules `meta/hostOnline` boolean, new `src/play/HostAwayOverlay.tsx`, `PlayScreen`, `globals.css`. Tests: `tests/unit/play/hostAway.test.tsx`, `room.test.ts`, `tests/integration/host-away.spec.ts`.
+- **Decisions:** the overlay shows in the lobby too; 3000 ms delay; a missing flag (old rooms) shows nothing.
+- **Merge:** a `globals.css` append conflict with B2; I kept both blocks.
+- **Tests:** unit 532; browser 39.
+- **Evidence:** `production/qa/evidence/bug-b1/`.
+- **Found, not fixed (outside bugfix.md):** a host returning in a NEW tab is asked the Sheriff question again, because that choice is stored per tab in sessionStorage. Player presence has the same reconnect gap that was fixed for the host.
+
+## B3: Thief swap. Status: committed `336e753`
+- **Model:** Opus builder in a worktree on top of B1 (it watched its tests fail first); Opus integration-test writer.
+- **Files:** `src/game/{types,state,reducer,index}.ts` (`thiefSwap`, `thief` section), `src/net/{paths,roomData,room,index}.ts` (the Thief subscribes to `thief` and `spares` only while its turn is open), rules (own card from 'thief' to a spare value only, with `thief/done` and `thief/by`; keep refused on two wolves; spares readable by host or the Thief while open), new `src/play/ThiefTurn.tsx`, `CardScreen`, `PlayScreen`, dashboard `CardOverlay` ("Swapped from the Thief"), `globals.css`.
+- **Tests:** `tests/unit/game/thief.test.ts`, `tests/unit/play/thiefTurn.test.tsx`, plus net and rules tests, and `tests/integration/thief.spec.ts` (finds the Thief through the host dashboard and re-deals when the Thief lands in the spares).
+- **Merge:** squash-merging re-applied B1's lines, so I applied only B3's own diff (`064c864..056fb72`) with `git apply --3way`. It applied cleanly.
+- **Tests:** unit 571 (47 files); browser 43 (I ran both).
+- **Evidence:** `production/qa/evidence/bug-b3/`.
+
+## Security review of B1–B3 (independent Opus, source only, `git diff 931f980`)
+- **Confirmed:** none.
+- **Needs validation:** the rules don't limit the Thief's swap to the first night on their own. The window closes because the host's client writes `thief/done` at the first reveal. A host still running a pre-B3 client after the deploy (an unrefreshed tab, or K1's 1-hour page cache) would never close it. **Mitigation:** ship K1 with the deploy. **Optional hardening:** have `deal` write `thief/done: false` and change the rules to `=== false`.
+- **Rejected:** Thief writing a non-spare role, another player's card, a second swap, a swap outside the window, keep with two wolves via a crafted update; non-Thief reads of spares or thief; faking `hostOnline`; a former host's onDisconnect; B2 code injection or account creation; XSS or secrets.
+
+## ⏸ Bug round done; stopping for the user's go-ahead on A1–A3 and K1.
+**Pushed:** `bug-fixes` and `main` are at `336e753` on GitHub (fast-forward). Not deployed.
+
+---
+
+# Animation round: A1, A2, A3 (branch `animation-fixes`, started 2026-11-28)
+**Blueprint:** the Animation rows of `bugfix.md`. The user asked for `/builditnow` on the animations, with one commit per ID once tested. K1 is not in this round.
+**Baseline at `336e753`:** unit 571 (47 files), browser 43, typecheck and lint clean.
+**Order:** A1 builds the shared synced countdown, A2 reuses it, and A3 plays right after A2's countdown. So the three run one after another, in the main checkout (no worktrees needed).
+**Design guidance (ui-ux-pro-max):**
+- Respect prefers-reduced-motion.
+- Animate at most 1–2 key elements per view.
+- Use shared motion durations rather than one universal duration.
+- Use deceleration on arrival.
+- Animate transform and opacity only.
+**Assumption:** A1's no-deaths screen reads "Everyone survived the night" (the suggested text; the user didn't answer).
+
+## A1: reveal countdown. Status: committed `fb12a86`
+- **Model:** Opus builder in the main checkout; Opus integration-test writer.
+- **What was built:** new `reveal {at, victims}` section with a server-time stamp; `subscribeServerTimeOffset` on the backends; reusable `useSyncedCountdown` and `SyncedCountdown`; `RevealCountdown`; the victim's attack is held until the overlay closes.
+- **Rules:** `reveal` readable by anyone signed in, host-only write, `at <= now + 5 min`, at most 18 victims.
+- **Timing:** 0.5 s lead-in, then 3, 2, 1, then the result for 6 s or until Continue.
+- **Fix made by me:** the Dawn screen text ("No phone will react…") now describes the countdown. `night.spec` was updated for the new order: countdown, then the attack.
+- **Tests:** unit 616; browser 49.
+- **Evidence:** `production/qa/evidence/anim-a1/`.
+
+## A2: deal countdown. Status: committed `7f86fb7`
+- **Model:** Opus builder; Opus integration-test writer.
+- **What was built:** new `deal {at}` section (same rules as reveal). `DealCountdown` shows a 3.5 s countdown on players, a playing host, and a moderating host before the Sheriff step or dashboard. It exposes the `arrivedLive` signal.
+- **Test changes:** 11 existing specs got waits for the countdown. Without them, screenshots captured the black screen. No assertion was changed.
+- **Tests:** unit 648; browser 54.
+- **Evidence:** `production/qa/evidence/anim-a2/`.
+
+## A3: dealer-style card arrival. Status: committed `8c4f298`
+- **Model:** Sonnet builder; Opus integration-test writer.
+- **What was built:** `.card-arrive`, 600 ms, transform and opacity only, keyed on `dealAt`. Reduced motion gets a 200 ms fade.
+- **Fixes made by me:**
+  - The easing was changed from easeOutQuint to easeOutCubic. The fall was over in about 120 ms and read as a slap; now it is visible for about 250 ms.
+  - `thief.spec` got a 120 s limit. Re-deals now include the 3.5 s countdown, so three deals could pass 30 s.
+- **Tests:** unit 656; browser 61. 3 of 4 full runs were clean. One run had one failure whose name wasn't captured, and it didn't come back in 3 more runs: an open item.
+- **Evidence:** `production/qa/evidence/anim-a3/` (mid-flight at 120 ms and 300 ms, and landed).
+
+## Security review of A1–A3 (independent Opus, source only)
+- **Confirmed:** none. All 8 probes were rejected: no non-host writes, no role leaks, `at` bounded on both sides, no XSS, and a victim is always told.
+- **Suggestion:** clamp the countdown timer delay to 2^31−1 ms. A phone clock more than 24.8 days behind could otherwise spin the timer. No attacker can cause it.
+
+**Not pushed:** `animation-fixes` is local only.
+
+**Deploy note:** E1, E3, E4 and E6 change `database.rules.json`. Production enforces them only after a deploy, which needs the user's go-ahead.
+
+---
+
+# K1, cron change, and deploy (2026-11-29)
+- **K1: committed `1050e21` on `k1-page-cache-fix`.**
+  - The live site served `/`, `/join`, `/play`, `/host` and the `.txt` route payloads with `max-age=3600`.
+  - Fix: `no-cache` rules for those paths plus `**/*.txt`.
+  - Config test `tests/unit/config/hosting.test.ts`: 5 of 7 failed before the fix.
+  - The local `firebase serve` ignores custom headers, so it was verified live after the deploy instead.
+- **Cron change: committed `3e44ba3` on `gc-daily-schedule`.**
+  - The cleanup job now runs daily at 08:17 UTC instead of hourly; the user asked for this after failure emails.
+  - Both scheduled runs so far (07:31 and 16:57 UTC) failed at the run step with exit 1. They were not run against Firebase.
+  - Reproduced locally without secrets: "FIREBASE_SERVICE_ACCOUNT is not set". Nothing was deleted.
+  - The README now says the log shows counts only.
+- **Merged:** `main` was fast-forwarded and pushed at each step. `main` is now `3e44ba3`.
+- **Deployed `main` (`3e44ba3`) with `npm run deploy`.**
+  - The deploy check passed and the database rules were released.
+  - Live check:
+    - `/`, `/join`, `/play`, `/host` and `/index.txt` return 200 with `Cache-Control: no-cache`.
+    - The JS bundle has `max-age=31536000, immutable`.
+    - The live bundles contain "Dealing the cards", "Everyone survived the night", "Host disconnected", "Show the spare cards", "Witch potions", "Setup help", "Card mix" and "Scan to join".
+- **Still open:**
+  - The owner adds the cleanup job's 2 GitHub secrets, then runs it once as a dry run.
+  - ~~`npm run test:live` not run~~ **Done 2026-11-29: 25/25 passed against production, twice.** The second run was verbose, to list each test. Both runs exercised the new rules: Thief spares and swap, Witch, Werewolf count, reveal and deal records, activity stamps, host presence, stats/visits, and three games running at once. The two runs added +2 to the live visits counter. The test rooms are deleted in afterAll.
+  - The intermittent browser test is unidentified.
+  - The other follow-ups are listed below.
+
+---
+
+# ✅ Where things stand (2026-11-29, end of the UX round)
+
+**Live:** https://kk-werewolf-kill-or-be-killed.web.app runs `main` @ `3e44ba3`, deployed with the new database rules.
+
+**Done and live (every `bugfix.md` item):**
+
+| Group | Items | Branch | Commits |
+|---|---|---|---|
+| Enhancements | E1 Witch potions · E2 code → QR · E3 room cleanup · E4 visits counter · E6 Werewolf count · E7 setup help (E5 dropped) | `fix/user-experience` | `4fd55b0` `3cc8b6e` `820f689` `f73fde7` `11b0955` `2cadaee` `855baa7` |
+| Bugs | B1 host disconnected · B2 host rejoin · B3 Thief swap | `bug-fixes` | `6f65a22` `1ff5d17` `336e753` |
+| Animations | A1 reveal countdown · A2 deal countdown · A3 card arrival | `animation-fixes` | `fb12a86` `7f86fb7` `8c4f298` |
+| Hosting | K1 no-cache pages | `k1-page-cache-fix` | `1050e21` |
+| Ops | Cleanup job daily, not hourly | `gc-daily-schedule` | `3e44ba3` |
+
+Each branch was pushed and fast-forwarded into `main`.
+
+**Tests:**
+
+| Suite | Before the round | Now |
+|---|---|---|
+| Unit | 339 | 663 |
+| Browser | 19 | 61 |
+| Live (production) | 14 | 25, all passing |
+
+Typecheck and lint are clean.
+
+**Security:** three independent source reviews, one each for the enhancements, the bugs and the animations. None found a confirmed vulnerability that is still open. The fixes made along the way: the cleanup job logs counts only, and its Admin SDK version is locked.
+
+**Docs and design:** `bugfix.md` and the mockups are committed. The architecture canvas is a private Design artifact with 4 artboards, including an animated data flow: https://claude.ai/artifact/Q94NWUySMn8wbXrzPnkpi6
+
+**Waiting on the owner:**
+1. Add the GitHub secrets `FIREBASE_SERVICE_ACCOUNT` and `FIREBASE_DATABASE_URL` (see `scripts/gc/README.md`). Until then, the daily cleanup run fails harmlessly and sends one email a day.
+2. Run "Clean up idle rooms" once by hand, as a dry run.
+
+**Follow-ups (not in `bugfix.md`, not started):**
+- An intermittent browser test whose name hasn't been captured.
+- A host who returns in a new tab is asked the Sheriff question again.
+- Players have a reconnect presence gap (fixed for the host only).
+- A playing host has no dashboard, so nobody can tap Reveal.
+- Optional hardening: write `thief/done=false` at the deal, and clamp the countdown timer delay.
+
+**Uncommitted on purpose:** screenshot re-renders under `production/qa/evidence/` from test runs, and `assets/share/` (QR files).
