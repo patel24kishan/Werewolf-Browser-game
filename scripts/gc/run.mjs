@@ -1,4 +1,4 @@
-// Room garbage collector, run hourly by .github/workflows/gc-rooms.yml (see README.md here).
+// Room garbage collector, run once a day by .github/workflows/gc-rooms.yml (see README.md here).
 //
 //   node scripts/gc/run.mjs [--dry-run]
 //

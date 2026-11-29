@@ -5,7 +5,7 @@ name: Clean up idle rooms
 
 on:
   schedule:
-    - cron: '17 * * * *' # hourly, off the top of the hour
+    - cron: '17 8 * * *' # once a day at 08:17 UTC (about 3 AM in Toronto, midnight in Vancouver)
   workflow_dispatch:
     inputs:
       dry_run:

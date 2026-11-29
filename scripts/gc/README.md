@@ -1,8 +1,10 @@
 # Room garbage collector
 
 The app runs on Firebase's free Spark plan, which has no Cloud Functions. So a
-scheduled GitHub Actions job (`.github/workflows/gc-rooms.yml`, hourly, free)
-runs `node scripts/gc/run.mjs` with the Firebase Admin SDK.
+scheduled GitHub Actions job (`.github/workflows/gc-rooms.yml`, once a day at
+08:17 UTC, free) runs `node scripts/gc/run.mjs` with the Firebase Admin SDK.
+Because it runs daily, an idle room can stay up to about 36 hours (12 hours idle
+plus up to a day until the next run).
 
 ## What it deletes
 
@@ -19,7 +21,8 @@ It never touches anything outside `/rooms` in the database: `/stats` (the
 visits counter) is left alone. QR codes are never stored, so there is nothing
 to delete for them; scanning one for a deleted room shows "game not found".
 
-The job logs only counts and room codes.
+The job logs only counts, never room codes or keys (Actions logs can be public,
+and a room code is enough to enter a lobby).
 
 ## Setup (once, by the project owner)
 
@@ -35,9 +38,9 @@ The job logs only counts and room codes.
      value as `NEXT_PUBLIC_FIREBASE_DATABASE_URL`).
 3. Delete the downloaded JSON file from your computer.
 4. **Actions → Clean up idle rooms → Run workflow**, with *Dry run* ticked (the
-   default). Check the log: it lists the rooms and the number of guests it
-   would delete.
-5. From then on the hourly schedule deletes for real. (Scheduled runs are never
+   default). Check the log: it shows how many rooms and guests it would
+   delete.
+5. From then on the daily schedule deletes for real. (Scheduled runs are never
    dry runs; a manual run is a dry run unless you untick the box.)
 
 **Never commit the key** (or paste it anywhere but the GitHub secret). If it
