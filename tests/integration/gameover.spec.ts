@@ -8,6 +8,15 @@ async function newPhone(context: BrowserContext): Promise<Page> {
   return page;
 }
 
+/**
+ * A2: after the deal every phone (players and host) shows the "Dealing the cards"
+ * countdown (3, 2, 1; 3.5 s) over its screen. Call once the dealt screen is there
+ * (it renders underneath straight away); waits until the countdown is gone.
+ */
+async function dealCountdownDone(p: Page): Promise<void> {
+  await expect(p.getByRole('dialog', { name: 'Dealing the cards' })).toHaveCount(0, { timeout: 10_000 });
+}
+
 async function joinAs(context: BrowserContext, code: string, name: string): Promise<Page> {
   const page = await newPhone(context);
   await page.goto(`/join?code=${code}`);
@@ -34,9 +43,12 @@ async function dealGame(context: BrowserContext): Promise<{ host: Page; code: st
   for (const n of ['Asha', 'Ben', 'Chloé', 'Dev', 'Farah']) phones[n] = await joinAs(context, code, n);
   await expect(host.getByRole('button', { name: /^Start/ })).toBeEnabled();
   await host.getByRole('button', { name: /^Start/ }).click();
+  await expect(host.getByRole('heading', { name: "Who's the Sheriff?" })).toBeVisible();
+  await dealCountdownDone(host);
   await host.getByRole('button', { name: 'Skip, no Sheriff this game' }).click();
   await expect(host.getByRole('heading', { name: 'Cards dealt' })).toBeVisible();
   for (const p of Object.values(phones)) await expect(p.getByRole('heading', { name: 'Your card has arrived' })).toBeVisible();
+  for (const p of Object.values(phones)) await dealCountdownDone(p);
   return { host, code, phones };
 }
 
@@ -101,6 +113,8 @@ test('hand hosting to a player: new host sets up, old host joins as a player, ne
   for (const p of everyone) await p.getByRole('button', { name: "I'm ready" }).click();
   await expect(ben.getByRole('button', { name: /^Start/ })).toBeEnabled();
   await ben.getByRole('button', { name: /^Start/ }).click();
+  await expect(ben.getByRole('heading', { name: "Who's the Sheriff?" })).toBeVisible();
+  await dealCountdownDone(ben);
   const skip = ben.getByRole('button', { name: 'Skip, no Sheriff this game' });
   await skip.click();
 

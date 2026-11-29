@@ -170,6 +170,16 @@
             ".validate": false
           }
         },
+        "deal": {
+          ".read": "auth != null",
+          ".validate": "newData.hasChildren(['at'])",
+          "at": {
+            ".validate": "newData.isNumber() && newData.val() <= now + 300000"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
         "$other": {
           ".validate": false
         }

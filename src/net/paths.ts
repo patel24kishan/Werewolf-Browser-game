@@ -17,6 +17,7 @@
  * rooms/{code}/witch           host only ({ healUsed, poisonUsed }: the potion tracker)
  * rooms/{code}/thief           { done, by }: host and the Thief read; host writes, the Thief closes its own turn (B3)
  * rooms/{code}/reveal          { at, victims }: host writes; everyone in the room reads (A1: the shared reveal countdown)
+ * rooms/{code}/deal            { at }: host writes; everyone in the room reads (A2: the shared deal countdown)
  * ```
  */
 import { MAX_PLAYERS, isSafeId } from '@/game';
@@ -24,7 +25,7 @@ import { BackendError } from './errors';
 import { ROOM_CODE_PATTERN } from './roomCode';
 
 /** Top-level sections of a room. */
-export const ROOM_SECTIONS = ['meta', 'deck', 'players', 'cards', 'spares', 'sheriff', 'night', 'events', 'witch', 'thief', 'reveal'] as const;
+export const ROOM_SECTIONS = ['meta', 'deck', 'players', 'cards', 'spares', 'sheriff', 'night', 'events', 'witch', 'thief', 'reveal', 'deal'] as const;
 /** One top-level section of a room. */
 export type RoomSection = (typeof ROOM_SECTIONS)[number];
 

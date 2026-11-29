@@ -170,6 +170,20 @@ export interface RevealRecord {
   readonly victims: readonly PlayerId[];
 }
 
+/**
+ * `/rooms/{code}/deal` (bugfix A2): when the cards of this game were dealt,
+ * read by everyone in the room so every phone runs the same 3-2-1 countdown
+ * before its card arrives. A time only: nothing about who got which card.
+ */
+export interface DealRecord {
+  /**
+   * When the host dealt, in ms since the epoch. The reducer fills in
+   * `ctx.now()`; the room service stores the server's clock instead
+   * (`SERVER_TIMESTAMP`), so every phone counts from the same instant.
+   */
+  readonly at: number;
+}
+
 /** The whole room, one field per database path. */
 export interface RoomState {
   readonly meta: RoomMeta;
@@ -198,6 +212,11 @@ export interface RoomState {
    * (null before the first one). Host-only write; everyone in the room reads it.
    */
   readonly reveal: RevealRecord | null;
+  /**
+   * ADDITION (bugfix A2): `/rooms/{code}/deal`, this game's deal (null in the
+   * lobby). Host-only write; everyone in the room reads it.
+   */
+  readonly deal: DealRecord | null;
 }
 
 // ---------------------------------------------------------------------------

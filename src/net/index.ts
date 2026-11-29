@@ -60,7 +60,7 @@ export {
   type RoomSection,
   type ThiefField,
 } from './paths';
-export { buildRoomState, diffRoomState, encodeReveal, parseHostOnline, parseReveal, type RawRoom } from './roomData';
+export { buildRoomState, diffRoomState, encodeDeal, encodeReveal, parseDeal, parseHostOnline, parseReveal, type RawRoom } from './roomData';
 export { SERVER_TIMESTAMP, isServerTimestamp, parsePath, type JsonValue } from './tree';
 export { getBackend, getVisitCounter, readFirebaseConfig } from './backend';
 export { VISITS_PATH, parseVisitCount, type VisitCounter } from './stats';

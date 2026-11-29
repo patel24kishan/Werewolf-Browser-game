@@ -28,6 +28,7 @@ import {
   normalizeSpecialRoles,
   type AttackEvent,
   type CardRecord,
+  type DealRecord,
   type DealtRoleId,
   type DeckConfig,
   type HostMode,
@@ -273,6 +274,17 @@ export function parseReveal(raw: unknown): RevealRecord | null {
 }
 
 /**
+ * `deal` (bugfix A2), or null unless it has a finite `at`. Any other stored
+ * field is ignored.
+ */
+export function parseDeal(raw: unknown): DealRecord | null {
+  const obj = asObject(raw);
+  if (!obj) return null;
+  const at = own(obj, 'at');
+  return typeof at === 'number' && Number.isFinite(at) ? { at } : null;
+}
+
+/**
  * Raw section values as read from the backend (any of them may be missing or
  * malformed). A player's client fills `cards`/`events` with only its own entry.
  */
@@ -288,6 +300,7 @@ export interface RawRoom {
   readonly witch?: unknown;
   readonly thief?: unknown;
   readonly reveal?: unknown;
+  readonly deal?: unknown;
 }
 
 /** Builds a `RoomState` from raw data, or null when `meta` is missing or unusable. Never throws. */
@@ -307,6 +320,7 @@ export function buildRoomState(raw: RawRoom): RoomState | null {
       witch: parseWitch(raw.witch),
       thief: parseThief(raw.thief),
       reveal: parseReveal(raw.reveal),
+      deal: parseDeal(raw.deal),
     };
   } catch {
     return null; // e.g. a throwing getter on hostile input
@@ -362,6 +376,16 @@ function sameReveal(a: RevealRecord | null, b: RevealRecord | null): boolean {
   return a.at === b.at && sameList(a.victims, b.victims);
 }
 
+/**
+ * The stored form of any `deal` record (bugfix A2): only the time, always
+ * `SERVER_TIMESTAMP`. Like the reveal record, the database fills in its own
+ * clock, the one every phone estimates; `state.deal.at` (the reducer's
+ * `ctx.now()`) is only the host phone's guess, so it is never stored.
+ */
+export function encodeDeal(): Record<string, unknown> {
+  return { at: SERVER_TIMESTAMP };
+}
+
 /** The stored form of `players/{id}`. */
 export function encodePlayer(p: PlayerRecord): Record<string, unknown> {
   return { name: p.name, ready: p.ready, connected: p.connected, alive: p.alive };
@@ -383,7 +407,8 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
  * record when added, `null` when removed), `cards/{id}`, whole `spares`,
  * `sheriff`, `night/locked`, `night/killed/{id}`, `events/{id}`, whole `witch`
  * (`null` once both potions are unused again), `thief/done` (`true` or `null`),
- * `thief/by` and whole `reveal` (see `encodeReveal`: its time is the server's). The Thief's own swap is therefore exactly `cards/{id}`,
+ * `thief/by`, whole `reveal` (see `encodeReveal`: its time is the server's)
+ * and whole `deal` (A2, see `encodeDeal`). The Thief's own swap is therefore exactly `cards/{id}`,
  * `thief/done` and `thief/by`, the paths the rules let the Thief write.
  *
  * The activity stamps (`meta/lastActive`, `players/{id}/lastSeen`) and the
@@ -455,6 +480,10 @@ export function diffRoomState(code: string, before: RoomState, after: RoomState)
 
   if (!sameReveal(before.reveal, after.reveal)) {
     writes[sectionPath(code, 'reveal')] = after.reveal ? encodeReveal(after.reveal) : null;
+  }
+
+  if (before.deal?.at !== after.deal?.at) {
+    writes[sectionPath(code, 'deal')] = after.deal ? encodeDeal() : null;
   }
 
   return writes;

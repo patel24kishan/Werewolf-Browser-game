@@ -22,6 +22,15 @@ async function newPhone(context: BrowserContext): Promise<Page> {
   return page;
 }
 
+/**
+ * A2: after the deal every phone (players and host) shows the "Dealing the cards"
+ * countdown (3, 2, 1; 3.5 s) over its screen. Call once the dealt screen is there
+ * (it renders underneath straight away); waits until the countdown is gone.
+ */
+async function dealCountdownDone(p: Page): Promise<void> {
+  await expect(p.getByRole('dialog', { name: 'Dealing the cards' })).toHaveCount(0, { timeout: 10_000 });
+}
+
 /** A tab on Start that holds the in-memory database across the host's navigations. */
 async function keeper(context: BrowserContext): Promise<Page> {
   const page = await newPhone(context);
@@ -124,6 +133,8 @@ test('after End session, Start shows no Rejoin and the key is gone', async ({ co
   }
   await expect(host.getByRole('button', { name: /^Start/ })).toBeEnabled();
   await host.getByRole('button', { name: /^Start/ }).click();
+  await expect(host.getByRole('heading', { name: "Who's the Sheriff?" })).toBeVisible();
+  await dealCountdownDone(host);
   await host.getByRole('button', { name: 'Skip, no Sheriff this game' }).click();
   await expect(host.getByRole('heading', { name: 'Cards dealt' })).toBeVisible();
 

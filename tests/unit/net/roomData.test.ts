@@ -64,6 +64,7 @@ describe('buildRoomState (untrusted data)', () => {
       witch: { healUsed: false, poisonUsed: true },
       thief: { done: false, by: null },
       reveal: null,
+      deal: null,
     });
     expect(Object.keys(state!.players)).toEqual(['p1']);
     expect(({} as Record<string, unknown>).name).toBeUndefined();
@@ -140,9 +141,11 @@ describe('diffRoomState', () => {
     const keys = Object.keys(writes).sort();
     expect(keys).toEqual([
       'rooms/K7QX/cards/p1', 'rooms/K7QX/cards/p2', 'rooms/K7QX/cards/p3', 'rooms/K7QX/cards/p4', 'rooms/K7QX/cards/p5',
-      'rooms/K7QX/meta/status', 'rooms/K7QX/spares',
+      'rooms/K7QX/deal', 'rooms/K7QX/meta/status', 'rooms/K7QX/spares',
     ]);
     expect(writes['rooms/K7QX/meta/status']).toBe('dealt');
+    // A2: the shared deal countdown record, timed by the server's clock.
+    expect(writes['rooms/K7QX/deal']).toEqual({ at: SERVER_TIMESTAMP });
     expect(writes['rooms/K7QX/spares']).toHaveLength(2);
     expect(writes['rooms/K7QX/cards/p1']).toEqual({ role: after.cards.p1.role });
   });

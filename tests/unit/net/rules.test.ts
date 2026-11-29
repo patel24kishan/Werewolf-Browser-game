@@ -324,6 +324,28 @@ describe('database.rules.json', () => {
     for (const role of DEALT_ROLE_IDS) expect(text).not.toContain(`'${role}'`);
   });
 
+  it('lets everyone in the room read the deal record (A2), and only the host write it', () => {
+    const deal = node('rooms', '$code', 'deal');
+    expect(rule(deal, '.read')).toBe('auth != null');
+    // No write rule anywhere under it: only the room-level host write.
+    for (const r of allRules(deal)) expect(r.kind, r.at).not.toBe('.write');
+    expect(rule(room, '.write')).toBe(`auth != null && ${HOST}`);
+    for (const r of allRules(deal)) if (r.kind === '.read') expect(r.at).toBe('');
+  });
+
+  it('keeps the deal record to a bounded server time, nothing else (A2)', () => {
+    const deal = node('rooms', '$code', 'deal');
+    expect(Object.keys(deal).sort()).toEqual(['$other', '.read', '.validate', 'at']);
+    expect(rule(deal, '.validate')).toBe("newData.hasChildren(['at'])");
+    // Bounded exactly like the reveal record's time (A1).
+    expect(node('rooms', '$code', 'deal', 'at')).toEqual(node('rooms', '$code', 'reveal', 'at'));
+    expect(node('rooms', '$code', 'deal', 'at')).toEqual({ '.validate': 'newData.isNumber() && newData.val() <= now + 300000' });
+    expect(rule(node('rooms', '$code', 'deal', '$other'), '.validate')).toBe(false);
+    // Never a role: no role id appears anywhere in its rules.
+    const text = JSON.stringify(deal);
+    for (const role of DEALT_ROLE_IDS) expect(text).not.toContain(`'${role}'`);
+  });
+
   it('validates every keyed id', () => {
     for (const path of [
       ['players', '$pid'],

@@ -107,11 +107,14 @@ describe('room service', () => {
     const writes = host.rec.updates[host.rec.updates.length - 1];
     expect(Object.keys(writes).sort()).toEqual([
       ...PLAYERS.map((id) => `rooms/K7QX/cards/${id}`),
+      // A2: the shared deal countdown record, in the same update.
+      'rooms/K7QX/deal',
       'rooms/K7QX/meta/lastActive',
       'rooms/K7QX/meta/status',
       'rooms/K7QX/spares',
     ]);
     expect(writes['rooms/K7QX/meta/lastActive']).toBe(SERVER_TIMESTAMP);
+    expect(writes['rooms/K7QX/deal']).toEqual({ at: SERVER_TIMESTAMP });
     expect(await db.read('rooms/K7QX/meta/status')).toBe('dealt');
     expect(hostRoom.getView().state?.cards).toEqual(state.cards);
   });
@@ -152,7 +155,7 @@ describe('room service', () => {
       expect(view.isHost).toBe(false);
       expect(view.state!.cards).toEqual({ [id]: dealt.cards[id] });
       expect(view.state!.spares).toEqual([]);
-      const allowed = ['meta', 'deck', 'players', 'sheriff', 'reveal', `cards/${id}`, `events/${id}`].map((s) => `rooms/K7QX/${s}`);
+      const allowed = ['meta', 'deck', 'players', 'sheriff', 'reveal', 'deal', `cards/${id}`, `events/${id}`].map((s) => `rooms/K7QX/${s}`);
       expect([...new Set(rec.observedPaths)].sort()).toEqual(allowed.sort());
     }
   });

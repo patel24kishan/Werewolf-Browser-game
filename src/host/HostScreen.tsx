@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { suggestedWerewolves, type HostMode, type PlayerId, type SpecialRoleId } from '@/game';
 import { joinErrorMessage } from '@/join/joinErrors';
 import { isRoomCode } from '@/net';
+import { DealCountdown } from '@/play/DealCountdown';
 import { PlayerView } from '@/play/PlayerView';
 import { RevealCountdown } from '@/play/RevealCountdown';
 import { thiefTurnFor } from '@/play/ThiefTurn';
@@ -96,46 +97,58 @@ export function HostScreen() {
     const me = Object.hasOwn(state.players, view.myId) ? state.players[view.myId] : undefined;
     if (!myCard || !me) return <Message title="You're not in this round" body="Add yourself as a player next game." onStart={toStart} />;
     const killedAt = Object.hasOwn(state.events, view.myId) ? state.events[view.myId].killedAt : undefined;
+    // A2: a playing host is a player, so it sees the deal countdown like everyone (over the Sheriff step too).
     return (
-      <SheriffHost room={room} state={state} code={code}>
-        {(openSheriff) => (
-          <>
-            {/* A1: a playing host is a player, so it sees the reveal countdown like everyone. */}
-            <RevealCountdown state={state} offsetMs={view.serverTimeOffset}>
-              {(covered) => (
-                <PlayerView
-                  name={me.name}
-                  code={code}
-                  role={myCard.role}
-                  playerId={view.myId}
-                  alive={me.alive}
-                  killedAt={killedAt}
-                  isSheriff={state.sheriff === view.myId}
-                  thiefTurn={thiefTurnFor(state, view.myId, room)}
-                  holdAttack={covered}
-                  actions={[...(openSheriff ? [{ label: 'Sheriff', onClick: openSheriff }] : []), { label: 'End game', onClick: () => setEndOpen(true) }]}
-                />
-              )}
-            </RevealCountdown>
-            {endOpen ? (
-              <EndGameSheet
-                onCancel={() => setEndOpen(false)}
-                onConfirm={() => {
-                  setEndOpen(false);
-                  void room.dispatch({ type: 'endGame' });
-                }}
-              />
-            ) : null}
-          </>
+      <DealCountdown state={state} offsetMs={view.serverTimeOffset}>
+        {(dealCovered, arrival) => (
+          <SheriffHost room={room} state={state} code={code}>
+            {(openSheriff) => (
+              <>
+                {/* A1: a playing host is a player, so it sees the reveal countdown like everyone. */}
+                <RevealCountdown state={state} offsetMs={view.serverTimeOffset}>
+                  {(covered) => (
+                    <PlayerView
+                      name={me.name}
+                      code={code}
+                      role={myCard.role}
+                      playerId={view.myId}
+                      alive={me.alive}
+                      killedAt={killedAt}
+                      isSheriff={state.sheriff === view.myId}
+                      thiefTurn={thiefTurnFor(state, view.myId, room)}
+                      holdAttack={covered}
+                      holdArrival={dealCovered}
+                      arrivedLive={arrival.arrivedLive}
+                      actions={[...(openSheriff ? [{ label: 'Sheriff', onClick: openSheriff }] : []), { label: 'End game', onClick: () => setEndOpen(true) }]}
+                    />
+                  )}
+                </RevealCountdown>
+                {endOpen ? (
+                  <EndGameSheet
+                    onCancel={() => setEndOpen(false)}
+                    onConfirm={() => {
+                      setEndOpen(false);
+                      void room.dispatch({ type: 'endGame' });
+                    }}
+                  />
+                ) : null}
+              </>
+            )}
+          </SheriffHost>
         )}
-      </SheriffHost>
+      </DealCountdown>
     );
   }
   if (state.meta.status !== 'lobby') {
+    // A2: a moderating host sees the deal countdown before the Sheriff step or the dashboard opens.
     return (
-      <SheriffHost room={room} state={state} code={code}>
-        {(openSheriff) => <HostGame room={room} state={state} onOpenSheriff={openSheriff} />}
-      </SheriffHost>
+      <DealCountdown state={state} offsetMs={view.serverTimeOffset}>
+        {() => (
+          <SheriffHost room={room} state={state} code={code}>
+            {(openSheriff) => <HostGame room={room} state={state} onOpenSheriff={openSheriff} />}
+          </SheriffHost>
+        )}
+      </DealCountdown>
     );
   }
 

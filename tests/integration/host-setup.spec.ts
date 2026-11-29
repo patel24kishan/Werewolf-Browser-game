@@ -8,6 +8,15 @@ async function newPhone(context: BrowserContext): Promise<Page> {
   return page;
 }
 
+/**
+ * A2: after the deal every phone (players and host) shows the "Dealing the cards"
+ * countdown (3, 2, 1; 3.5 s) over its screen. Call once the dealt screen is there
+ * (it renders underneath straight away); waits until the countdown is gone.
+ */
+async function dealCountdownDone(p: Page): Promise<void> {
+  await expect(p.getByRole('dialog', { name: 'Dealing the cards' })).toHaveCount(0, { timeout: 10_000 });
+}
+
 async function joinAs(context: BrowserContext, code: string, name: string, ready = false): Promise<Page> {
   const page = await newPhone(context);
   await page.goto(`/join?code=${code}`);
@@ -111,6 +120,8 @@ test('host sets up 5 players with Witch and Thief, then deals from the lobby', a
   await host.screenshot({ path: `${EVIDENCE}/lobby-ready-to-start.png` });
 
   await start.click();
+  await expect(host.getByRole('heading', { name: "Who's the Sheriff?" })).toBeVisible();
+  await dealCountdownDone(host);
   await host.getByRole('button', { name: 'Skip, no Sheriff this game' }).click();
   await expect(host.getByRole('heading', { name: 'Cards dealt' })).toBeVisible();
   // Players see the game has started (room status is no longer lobby).
@@ -146,6 +157,8 @@ test('host who plays must give a name and counts as a player', async ({ context 
   await expect(host.getByText('5 / 5').first()).toBeVisible();
   await expect(start).toBeEnabled();
   await start.click();
+  await expect(host.getByRole('heading', { name: "Who's the Sheriff?" })).toBeVisible();
+  await dealCountdownDone(host);
   await host.getByRole('button', { name: 'Skip, no Sheriff this game' }).click();
   await expect(host.getByRole('heading', { name: 'Your card has arrived' })).toBeVisible();
 });

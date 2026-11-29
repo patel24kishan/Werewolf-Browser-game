@@ -26,6 +26,11 @@
  * `reveal` also writes the shared reveal record (bugfix A1: `reveal.at` and the
  * victims' ids), which `deal` and `chooseNextHost` clear.
  *
+ * `deal` also writes the shared deal record (bugfix A2: `deal.at`, a time
+ * only), which the next `deal` replaces and `chooseNextHost` clears. Because
+ * the deal clears the reveal record and a reveal comes later, the two
+ * countdowns never cover the same moment.
+ *
  * Every other action leaves `meta.status` unchanged.
  */
 import { buildDeck, deal as dealCards, normalizeSpecialRoles } from './deck';
@@ -131,7 +136,7 @@ const STATUSES: readonly RoomStatus[] = ['lobby', 'dealt', 'night', 'day', 'over
 /** Shallow structural check of a state read from storage or the network. */
 function isRoomStateShape(state: unknown): state is RoomState {
   if (!isPlainObject(state)) return false;
-  const { meta, deck, players, cards, spares, sheriff, night, events, witch, thief, reveal } = state;
+  const { meta, deck, players, cards, spares, sheriff, night, events, witch, thief, reveal, deal } = state;
   return (
     isPlainObject(meta) &&
     isSafeId(meta.hostId) &&
@@ -157,7 +162,8 @@ function isRoomStateShape(state: unknown): state is RoomState {
     typeof thief.done === 'boolean' &&
     (thief.by === null || isSafeId(thief.by)) &&
     (reveal === null ||
-      (isPlainObject(reveal) && typeof reveal.at === 'number' && Array.isArray(reveal.victims)))
+      (isPlainObject(reveal) && typeof reveal.at === 'number' && Array.isArray(reveal.victims))) &&
+    (deal === null || (isPlainObject(deal) && typeof deal.at === 'number'))
   );
 }
 
@@ -314,6 +320,10 @@ const HANDLERS: HandlerMap = {
     }
     const built = buildDeck(state.deck.playerCount, state.deck.specialRoles, state.deck.werewolves);
     if (!built.ok) return built;
+    const at = ctx.now();
+    if (typeof at !== 'number' || !Number.isFinite(at)) {
+      return fail('invalid-context', 'ctx.now() must return a finite number.');
+    }
     const dealt = dealCards(countedPlayerIds(state), built.deck, ctx.rng);
     if (!dealt.ok) return dealt;
     const cards: Record<PlayerId, CardRecord> = mapRecord(dealt.cards, (role) => ({ role }));
@@ -329,6 +339,8 @@ const HANDLERS: HandlerMap = {
       witch: freshWitch(),
       thief: freshThief(),
       reveal: null,
+      // A2: the shared record every phone counts down from before its card arrives (a time only).
+      deal: { at },
     });
   },
 
@@ -464,6 +476,7 @@ const HANDLERS: HandlerMap = {
       witch: freshWitch(),
       thief: freshThief(),
       reveal: null,
+      deal: null,
     });
   },
 };
@@ -482,7 +495,7 @@ const HANDLERS: HandlerMap = {
  * - Host-only actions are rejected unless `actorId === state.meta.hostId`.
  *   Player actions (`join`, `setName`, `setReady`, `setConnected`) only touch the
  *   actor's own record; `thiefSwap` only the actor's own card and `thief`.
- * - `ctx.rng` is used by `deal`, `ctx.now` by `reveal`.
+ * - `ctx.rng` is used by `deal`, `ctx.now` by `deal` and `reveal`.
  */
 export function applyAction(state: RoomState, action: Action, ctx: ActionContext): StateResult {
   try {

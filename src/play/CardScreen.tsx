@@ -27,10 +27,31 @@ export interface CardScreenProps {
   thiefTurn?: ThiefTurnProps;
   /** True while the reveal countdown covers the screen: a victim's attack waits for it (A1). */
   holdAttack?: boolean;
+  /** True while the deal countdown covers the screen: "Your card has arrived" is announced after it (A2). */
+  holdArrival?: boolean;
+  /**
+   * True once this phone watched the deal countdown finish live (A2's
+   * `DealArrival.arrivedLive`), false after a refresh or late load. Exposed as
+   * `data-arrived-live` on the card area; A3's arrival animation keys off it.
+   */
+  arrivedLive?: boolean;
 }
 
 /** The player's card: arrives face down, tap to reveal, tap again to hide. Never persisted. */
-export function CardScreen({ name, code, role, playerId, alive = true, killedAt, actions, notice, thiefTurn, holdAttack }: CardScreenProps) {
+export function CardScreen({
+  name,
+  code,
+  role,
+  playerId,
+  alive = true,
+  killedAt,
+  actions,
+  notice,
+  thiefTurn,
+  holdAttack,
+  holdArrival = false,
+  arrivedLive = false,
+}: CardScreenProps) {
   const [faceUp, setFaceUp] = useState(false);
   // B3: after the Thief's choice. A new card arrives face down and is named once, in words.
   const [shownRole, setShownRole] = useState(role);
@@ -58,7 +79,8 @@ export function CardScreen({ name, code, role, playerId, alive = true, killedAt,
       <AttackOverlay name={name} code={code} playerId={playerId} role={role} killedAt={killedAt} notice={notice} holdAttack={holdAttack} />
     );
   }
-  const announce = mounted ? 'Your card has arrived' : '';
+  // A2: under the deal countdown the card waits, unannounced, until the numbers are done.
+  const announce = mounted && !holdArrival ? 'Your card has arrived' : '';
 
   return (
     <PageShell footer={<p className="caption center">Keep your screen away from your neighbours.</p>}>
@@ -74,7 +96,7 @@ export function CardScreen({ name, code, role, playerId, alive = true, killedAt,
       <p className="sr-only" aria-live="polite">
         {announce}
       </p>
-      <div className="cardscreen">
+      <div className="cardscreen" data-arrived-live={arrivedLive ? 'true' : 'false'}>
         <RoleCard role={role} faceUp={faceUp} onToggle={() => setFaceUp((v) => !v)} nameTag="h1" />
         {faceUp ? null : <h1 className="title title--md center">Your card has arrived</h1>}
         <p className="cardscreen__hint">{faceUp ? 'Tap the card again to hide it' : 'Tap the card to flip it'}</p>

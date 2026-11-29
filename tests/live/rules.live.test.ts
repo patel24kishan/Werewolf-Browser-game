@@ -258,6 +258,22 @@ describe.skipIf(!config)('database.rules.json on the live project', () => {
     await host.update({ [p('reveal')]: null });
   });
 
+  it('shares the deal record (A2): everyone in the room reads it, only the host writes it', async () => {
+    await host.update({ [p('deal')]: { at: SERVER_TIMESTAMP } });
+    const stored = (await player.read(p('deal'))) as { at: unknown };
+    expect(typeof stored.at).toBe('number');
+    expect(Object.keys(stored)).toEqual(['at']);
+    expect(await late.read(p('deal'))).toEqual(stored);
+    await expectDenied('player writing the deal', () => player.update({ [p('deal')]: { at: SERVER_TIMESTAMP } }));
+    await expectDenied('player editing the deal time', () => player.update({ [p('deal/at')]: SERVER_TIMESTAMP }));
+    await expectDenied('player deleting the deal', () => player.remove(p('deal')));
+    await expectDenied('deal without a time', () => host.update({ [p('deal')]: { when: SERVER_TIMESTAMP } }));
+    await expectDenied('future-dated deal', () => host.update({ [p('deal')]: { at: Date.now() + 24 * 60 * 60 * 1000 } }));
+    await expectDenied('deal time that is not a number', () => host.update({ [p('deal')]: { at: 'now' } }));
+    await expectDenied('deal with a role', () => host.update({ [p('deal')]: { at: SERVER_TIMESTAMP, role: 'werewolf' } }));
+    await host.update({ [p('deal')]: null });
+  });
+
   it('stops the player from un-dying, cheating or becoming host', async () => {
     await expectDenied('self-resurrection', () => player.update({ [p(`players/${playerId}/alive`)]: true }));
     await expectDenied('rewriting own record as alive', () =>

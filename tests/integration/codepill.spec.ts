@@ -10,6 +10,15 @@ async function newPhone(context: BrowserContext): Promise<Page> {
   return page;
 }
 
+/**
+ * A2: after the deal every phone (players and host) shows the "Dealing the cards"
+ * countdown (3, 2, 1; 3.5 s) over its screen. Call once the dealt screen is there
+ * (it renders underneath straight away); waits until the countdown is gone.
+ */
+async function dealCountdownDone(p: Page): Promise<void> {
+  await expect(p.getByRole('dialog', { name: 'Dealing the cards' })).toHaveCount(0, { timeout: 10_000 });
+}
+
 /** Creates a session and returns the host page and its code (still on the setup step). */
 async function createSession(context: BrowserContext): Promise<{ host: Page; code: string }> {
   const host = await newPhone(context);
@@ -102,10 +111,13 @@ test('after the deal: the Card screen pill shows the after-deal caption', async 
   for (const n of ['Asha', 'Ben', 'Chloé', 'Dev', 'Farah']) phones.push(await joinAs(context, code, n));
   await expect(host.getByRole('button', { name: /^Start/ })).toBeEnabled();
   await host.getByRole('button', { name: /^Start/ }).click();
+  await expect(host.getByRole('heading', { name: "Who's the Sheriff?" })).toBeVisible();
+  await dealCountdownDone(host);
   await host.getByRole('button', { name: 'Skip, no Sheriff this game' }).click();
 
   const asha = phones[0];
   await expect(asha.getByRole('heading', { name: 'Your card has arrived' })).toBeVisible();
+  await dealCountdownDone(asha);
   const dialog = await openQr(asha, code, AFTER_DEAL_CAPTION);
   await expect(dialog.getByText(LOBBY_CAPTION)).toHaveCount(0);
   await asha.waitForTimeout(300);

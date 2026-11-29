@@ -44,6 +44,12 @@ export interface CountdownTiming {
 export const REVEAL_COUNTDOWN: CountdownTiming = { leadInMs: 500, stepMs: 1000, from: 3, resultMs: 6000 };
 
 /**
+ * The deal countdown (A2): the same 0.5 s lead-in and 3-2-1, then straight to
+ * the card (no result phase). 3.5 s in all from the deal.
+ */
+export const DEAL_COUNTDOWN: CountdownTiming = { leadInMs: 500, stepMs: 1000, from: 3, resultMs: 0 };
+
+/**
  * A start time further ahead than this (on this phone's estimate of the server
  * clock) is ignored rather than waited for: it can only come from a broken
  * clock estimate or bad data, and a black screen that never ends is worse than

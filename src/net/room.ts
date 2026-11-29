@@ -3,7 +3,7 @@
  * `dispatch(action)`, which runs the rules core and writes the result.
  *
  * - **Least privilege.** Until `meta` says this client is the host, it listens
- *   only to `meta`, `deck`, `players`, `sheriff`, `reveal` (A1), its own
+ *   only to `meta`, `deck`, `players`, `sheriff`, `reveal` (A1), `deal` (A2), its own
  *   `cards/{myId}` and its own `events/{myId}`. Only the host listens to `cards`, `spares`, `night`,
  *   `witch`, `thief` and `events` as a whole. When `meta.hostId` changes
  *   (handover), the listeners are swapped and the host-only data is dropped
@@ -45,7 +45,9 @@
  * - **Reveal countdown** (bugfix A1). Everyone (host and players) listens to
  *   `reveal`, the shared record the host's reveal writes with the server's
  *   clock, and `RoomView.serverTimeOffset` carries the backend's estimate of
- *   that clock, so every phone can count down from the same instant.
+ *   that clock, so every phone can count down from the same instant. The deal
+ *   countdown (bugfix A2) works the same way from `deal`, which the host's deal
+ *   writes in the same update as the cards.
  */
 import {
   applyAction,
@@ -173,6 +175,7 @@ type SourceKey =
   | 'witch'
   | 'thief'
   | 'reveal'
+  | 'deal'
   | 'myCard'
   | 'myEvent'
   | 'myThief'
@@ -234,6 +237,7 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
       ['players', sectionPath(code, 'players')],
       ['sheriff', sectionPath(code, 'sheriff')],
       ['reveal', sectionPath(code, 'reveal')],
+      ['deal', sectionPath(code, 'deal')],
     ]);
     if (host) {
       m.set('cards', sectionPath(code, 'cards'));
@@ -329,6 +333,7 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
           witch: raw.get('witch'),
           thief: raw.get('thief'),
           reveal: raw.get('reveal'),
+          deal: raw.get('deal'),
         }
       : {
           meta: raw.get('meta'),
@@ -340,6 +345,7 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
           spares: raw.get('mySpares'),
           thief: raw.get('myThief'),
           reveal: raw.get('reveal'),
+          deal: raw.get('deal'),
         };
     return buildRoomState(input);
   }

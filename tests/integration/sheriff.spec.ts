@@ -8,6 +8,15 @@ async function newPhone(context: BrowserContext): Promise<Page> {
   return page;
 }
 
+/**
+ * A2: after the deal every phone (players and host) shows the "Dealing the cards"
+ * countdown (3, 2, 1; 3.5 s) over its screen. Call once the dealt screen is there
+ * (it renders underneath straight away); waits until the countdown is gone.
+ */
+async function dealCountdownDone(p: Page): Promise<void> {
+  await expect(p.getByRole('dialog', { name: 'Dealing the cards' })).toHaveCount(0, { timeout: 10_000 });
+}
+
 async function joinAs(context: BrowserContext, code: string, name: string): Promise<Page> {
   const page = await newPhone(context);
   await page.goto(`/join?code=${code}`);
@@ -38,6 +47,8 @@ async function deal(context: BrowserContext, sheriffOn: boolean): Promise<{ host
   for (const n of ['Asha', 'Ben', 'Chloé', 'Dev', 'Farah']) phones[n] = await joinAs(context, code, n);
   await expect(host.getByRole('button', { name: /^Start/ })).toBeEnabled();
   await host.getByRole('button', { name: /^Start/ }).click();
+  await expect(host.getByRole('heading', { name: sheriffOn ? "Who's the Sheriff?" : 'Cards dealt' })).toBeVisible();
+  await dealCountdownDone(host);
   return { host, phones };
 }
 
