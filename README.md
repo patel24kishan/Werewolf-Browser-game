@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/screenshots/carousel.gif" width="760" alt="Werewolf Companion screens, one at a time: start, join, host session, deck setup, card arrives face down, card flipped, host dashboard, werewolf attack, how-to-play guide">
+  <img src="assets/screenshots/carousel.gif" width="760" alt="Werewolf Companion screens, one at a time: start, join, host session, deck setup, your secret card, werewolf attack, how-to-play guide">
 </p>
 
 <p align="center">
@@ -7,47 +7,30 @@
   <img src="assets/screenshots/02-join.png" width="84" alt="Join a game">
   <img src="assets/screenshots/03-host-session.png" width="84" alt="Host session">
   <img src="assets/screenshots/04-host-roles.png" width="84" alt="Set up the deck">
-  <img src="assets/screenshots/05-card-arrives.png" width="84" alt="Card arrives face down">
-  <img src="assets/screenshots/06-card-revealed.png" width="84" alt="Card flipped">
-  <img src="assets/screenshots/07-host-dashboard.png" width="84" alt="Host dashboard">
+  <img src="assets/screenshots/06-card-revealed.png" width="84" alt="Your secret card">
   <img src="assets/screenshots/08-werewolf-attack.png" width="84" alt="Werewolf attack">
   <img src="assets/screenshots/09-guide.png" width="84" alt="How to play">
 </p>
 
 # Werewolf Companion
 
-A phone app for playing Werewolf in the same room when nobody brought the cards.
+Play Werewolf around a real table without the cards. Every player's phone gets a secret role, and the host runs the night from a dashboard.
 
-The app deals a secret role card to every player's phone. The host narrates out loud,
-just as with the physical game, and uses the app to see who has which card and to
-reveal each night's victims. There is no chat, no timers and no in-app voting: the game
-still happens around the table.
+**[Play it in your browser](https://kk-werewolf-kill-or-be-killed.web.app)**
 
-It runs in the mobile browser on Android and iPhone. Players join from a link or a QR
-code, as guests, with nothing to install and no account to make.
+It works on Android and iPhone, straight from the browser. Players join with a code or by scanning a QR code, as guests, so there's nothing to install and no account to make. The accusing and voting still happen out loud.
 
-> **Status:** design phase. The screens above are mockups. The game flow, rules and
-> architecture are written up, and the app itself hasn't been built yet.
+## How a game goes
 
-## How a game works
+1. The host starts a session and gets a 4-letter code and a QR code. Any phone can show the QR later for latecomers.
+2. Players scan or type the code, pick a name and tap Ready.
+3. The host chooses the player count, the special roles and how many Werewolves to deal.
+4. Every phone counts down 3, 2, 1, then a card drops in face down. Tap it to see your role and tap again to hide it.
+5. At night the host marks who the wolves took and keeps track of the Witch's potions. On the first night the Thief can swap for one of the two spare cards.
+6. At dawn the host taps Reveal. Every phone counts down together and shows who died, and each victim's phone shakes.
+7. When the game ends, deal again with the same group or hand hosting to someone else.
 
-1. **Host creates a session.** A 4-letter code and a QR code appear. The host chooses
-   to moderate or to play.
-2. **Players join** by scanning the QR code or typing the code, then enter a name and
-   tap Ready.
-3. **Host sets up the deck:** player count, then special roles. Card counts follow the
-   rulebook's table.
-4. **Cards are dealt.** Each card lands face down on its player's phone. A tap flips it
-   to show the role, and another tap hides it.
-5. **Sheriff (optional).** The table votes out loud, and the host gives the Sheriff
-   card to the winner.
-6. **Night.** The host marks the wolves' victims on the dashboard and locks them in.
-7. **Dawn.** The host taps Reveal. Each victim's phone vibrates and plays a werewolf
-   attack over their card.
-8. **Game over.** Keep the host or pass hosting on, and deal again with the same lobby.
-
-A **?** button on the Start, Join and host screens opens a scrollable guide with the
-goal, roles, rules and card mix.
+A game takes 5 to 18 players, and a ? button opens the full rules. If the host's phone drops out, the players see it, and the host can rejoin from the start screen.
 
 ## Roles
 
@@ -63,41 +46,21 @@ goal, roles, rules and card mix.
   <img src="assets/2d%20assets/sheriff.svg" width="72" alt="Sheriff">
 </p>
 
-Werewolf, Villager, Seer, Witch, Hunter, Cupid, Little Girl and Thief, plus the
-Sheriff, who is elected rather than dealt. Each role's power is in
-[design/rules/02-roles.md](design/rules/02-roles.md).
+Werewolf, Villager, Seer, Witch, Hunter, Cupid, Little Girl and Thief. The Sheriff is voted in by the table instead of being dealt.
 
-## Tech stack
+## How it's built
 
-| Part | Choice |
-|---|---|
-| App | Next.js (React + TypeScript), exported as a static site |
-| Back end | Firebase Realtime Database for rooms, cards and reveals |
-| Players | Firebase Anonymous Auth: guests only, no login screen |
-| Hosting | Firebase Hosting |
-| Art | SVG cards, CSS animations for the flip and the attack |
+It's a static web app (Next.js, React and TypeScript) on Firebase Hosting, with no game server. Phones stay in sync through Firebase's Realtime Database, and its security rules keep each card visible only to its owner and the host. The game rules live in a plain TypeScript module with no UI code, so a Unity version can reuse them later. 663 unit tests and 61 browser tests cover the rules and whole games played across several simulated phones.
 
-There's no game server to run. Every phone runs the same web app and they stay in sync
-through one shared room record in the database. Game logic and card data are kept apart
-from the UI, so a native Unity version for the app stores can reuse them later.
+## Run it locally
 
-## Project layout
-
-```
-assets/2d assets/     card art (SVG, plus the card back as PNG)
-assets/screenshots/   the mockup screenshots used in this README
-design/               app flow and architecture notes
-design/rules/         rulebook: overview, roles, card mix, game flow, rulings
-production/qa/        test evidence
+```sh
+npm install
+cp .env.local.example .env.local   # then add your Firebase web app config
+npm run dev
 ```
 
-## Design docs
-
-- [design/companion-flow.md](design/companion-flow.md): the app flow, decisions, tech
-  stack and open questions. Start here.
-- [design/companion-architecture.md](design/companion-architecture.md): rooms, joining,
-  dealing and reveal over Firebase, with the join link and QR code.
-- [design/rules/](design/rules/): the rules, written from the physical game's booklet.
+`npm test` runs the unit tests and `npm run test:integration` runs the browser tests. Both use an in-memory backend, so they don't need a Firebase project.
 
 ## Credits
 
