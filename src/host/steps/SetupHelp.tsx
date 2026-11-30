@@ -109,7 +109,7 @@ export function SetupHelp({ playerCount, deckRoles }: SetupHelpProps) {
           {topicBtn('werewolves', 'How many Werewolves?')}
           {topic === 'werewolves' ? (
             <div id={`${uid}-werewolves`} className="shelp__body">
-              <p>The rulebook&apos;s suggestion. Each special role replaces a Villager; use − and + in Card mix to change the Werewolves.</p>
+              <p>The suggested mix (8 or more players follows the rulebook). Each special role replaces a Villager; use − and + in Card mix to change the Werewolves.</p>
               <table className="shelp__table">
                 <thead>
                   <tr>

@@ -323,7 +323,7 @@ export interface StartCheck {
 export interface ActionContext {
   /** Returns a number in [0, 1). Used by `deal`. */
   readonly rng: () => number;
-  /** Returns the current time in ms since the epoch. Used by `reveal`. */
+  /** Returns the current time in ms since the epoch. Used by `deal` and `reveal`. */
   readonly now: () => number;
 }
 

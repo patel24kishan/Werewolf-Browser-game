@@ -228,14 +228,6 @@ a:hover {
   gap: 12px;
   min-height: 44px;
 }
-.topbar__label {
-  font-size: 14px;
-  color: var(--text-3);
-}
-.topbar__label b {
-  color: var(--gold);
-  letter-spacing: 2px;
-}
 .pill {
   padding: 8px 14px;
   border-radius: 999px;
@@ -1015,9 +1007,6 @@ a:hover {
 .row__remove:hover {
   color: var(--text);
   background: var(--surface-2);
-}
-.row__status--wait {
-  color: var(--gold);
 }
 .step-label {
   flex-grow: 1;

@@ -6,7 +6,6 @@ export type { DisconnectHandle, RoomBackend, Unsubscribe } from './RoomBackend';
 export { BackendError, BackendNotConfiguredError, type BackendErrorCode } from './errors';
 export { FirebaseBackend, type FirebaseBackendOptions, type FirebaseConfig } from './FirebaseBackend';
 export {
-  DEFAULT_CHANNEL_NAME,
   GUEST_ID_STORAGE_KEY,
   MemoryBackend,
   type BroadcastChannelLike,
@@ -16,7 +15,6 @@ export {
 } from './MemoryBackend';
 export {
   ALPHABET,
-  ROOM_CODE_LENGTH,
   ROOM_CODE_PATTERN,
   isRoomCode,
   joinUrl,
@@ -25,7 +23,6 @@ export {
 } from './roomCode';
 export { CREATE_ROOM_ATTEMPTS, RoomCodeUnavailableError, createRoom, type CreateRoomOptions } from './createRoom';
 export {
-  cryptoRng,
   openRoom,
   type DispatchResult,
   type OpenRoomOptions,
@@ -42,25 +39,18 @@ export {
   META_HOST_ONLINE_FIELD,
   PLAYER_ACTIVITY_FIELD,
   ROOM_SECTIONS,
-  THIEF_FIELDS,
-  THIEF_TURN_SECTIONS,
   metaFieldPath,
-  metaHostOnlinePath,
-  metaLastActivePath,
-  playerLastSeenPath,
   nightKilledPath,
-  nightLockedPath,
   playerEntryPath,
   playerFieldPath,
   roomRoot,
   sectionPath,
-  thiefFieldPath,
   type PerPlayerSection,
   type PlayerField,
   type RoomSection,
   type ThiefField,
 } from './paths';
-export { buildRoomState, diffRoomState, encodeDeal, encodeReveal, parseDeal, parseHostOnline, parseReveal, type RawRoom } from './roomData';
+export { buildRoomState, diffRoomState, encodeDeal, encodeReveal, parseDeal, parseReveal, type RawRoom } from './roomData';
 export { SERVER_TIMESTAMP, isServerTimestamp, parsePath, type JsonValue } from './tree';
-export { getBackend, getVisitCounter, readFirebaseConfig } from './backend';
+export { getBackend, getVisitCounter } from './backend';
 export { VISITS_PATH, parseVisitCount, type VisitCounter } from './stats';

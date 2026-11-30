@@ -33,13 +33,6 @@ export type RoomSection = (typeof ROOM_SECTIONS)[number];
 export const HOST_ONLY_SECTIONS: readonly RoomSection[] = ['night', 'witch'];
 
 /**
- * Sections the host reads, and the player holding the Thief card reads during
- * its first-night turn (bugfix B3): `thief` while it holds the Thief card,
- * `spares` only while the turn is open. Nobody else ever subscribes to them.
- */
-export const THIEF_TURN_SECTIONS: readonly RoomSection[] = ['spares', 'thief'];
-
-/**
  * Most victims one reveal record may list (bugfix A1): one per seat, so the
  * largest player count. `database.rules.json` bounds `reveal/victims` the same way.
  */

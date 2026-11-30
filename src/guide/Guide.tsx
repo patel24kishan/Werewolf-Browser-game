@@ -217,7 +217,7 @@ export function Guide({ onClose }: GuideProps) {
 
           <section className="guide__sec">
             {heading('mix', 'Card mix')}
-            <p>The app fills this in for you.</p>
+            <p>The app starts from this table. The host can change the number of Werewolves.</p>
             <div className="guide__table-wrap">
               <table className="guide__table">
                 <caption>Base cards for each player count</caption>
@@ -260,7 +260,7 @@ export function Guide({ onClose }: GuideProps) {
               <li>Tap your card to flip it. Tap again to hide it.</li>
               <li>If the Sheriff is on, the table elects one out loud and the host gives them the title.</li>
               <li>The host narrates the night out loud, then marks the werewolves&apos; victim and taps Confirm.</li>
-              <li>At dawn the host taps Reveal. The victim&apos;s phone shakes and shows the attack.</li>
+              <li>At dawn the host taps Reveal. Every phone counts down and shows who died, and each victim&apos;s phone shakes.</li>
               <li>When a side wins, Game over appears on every phone and the host can hand over to a new game.</li>
             </ol>
           </section>

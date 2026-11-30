@@ -58,7 +58,7 @@ Werewolf, Villager, Seer, Witch, Hunter, Cupid, Little Girl and Thief. The Sheri
 | Hosting | Firebase Hosting |
 | Art | SVG cards, CSS animations for the flip and the attack |
 
-There's no game server. Phones stay in sync through the database, and its security rules keep each card visible only to its owner and the host. The game rules live in a plain TypeScript module with no UI code, so a Unity version can reuse them later. 663 unit tests and 61 browser tests cover the rules and whole games played across several simulated phones.
+There's no game server. Phones stay in sync through the database, and its security rules keep each card visible only to its owner and the host. The game rules live in a plain TypeScript module with no UI code, so a Unity version can reuse them later. Unit tests and browser tests cover the rules and whole games played across several simulated phones.
 
 ## Credits
 

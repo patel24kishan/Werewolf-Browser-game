@@ -201,7 +201,9 @@ on our own site, with path `/join` and a `code` matching `ROOM_CODE_PATTERN`. An
 QR code shows "That's not a game code". A phone's normal camera app also works, because
 the QR code is just the join link.
 
-## Not verified yet
+## Status
 
-- Exact package versions are pinned at engine setup (see companion-flow.md, Technology).
-- None of this code has been compiled or run. The project doesn't exist yet.
+- Package versions are pinned in `package.json`.
+- Since written, the app has been built, covered by unit and browser tests, and deployed
+  (2026-11-29). Where this document and the code differ, the code and
+  `database.rules.json` are the reference.

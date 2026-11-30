@@ -7,7 +7,8 @@ The only blueprint for the build. Run with `/builditnow`.
 Build the Werewolf Companion web app described in `design/companion-flow.md` and
 `design/companion-architecture.md`. It's a mobile-browser app for Android and iPhone
 that deals role cards to phones in the same room and gives the host a dashboard. The
-host narrates out loud. The app has no chat, no timers and no in-app voting.
+host narrates out loud. The app has no chat, no game timers (only the short countdowns at the deal and the
+reveal) and no in-app voting.
 
 ## Fixed decisions (do not change)
 
@@ -43,7 +44,7 @@ host narrates out loud. The app has no chat, no timers and no in-app voting.
 |---|---|
 | Host is playing | The host gets a card like everyone else, and the dashboard is hidden. The host narrates from memory |
 | Day-vote eliminations | Not in the app. The table handles them out loud |
-| Other phones on Reveal | Unchanged. Only the victims' phones react |
+| Other phones on Reveal | Every phone counts down and shows who died (bugfix A1). Only the victims' phones shake |
 | Player count | 5 to 18. 8+ follows the rulebook table; 5 to 7 uses the "proposed" small-lobby table in `design/rules/03-setup-and-card-mix.md` |
 
 ## Test backend

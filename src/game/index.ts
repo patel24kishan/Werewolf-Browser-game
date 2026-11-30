@@ -19,7 +19,7 @@ export {
   newRoomState,
   thiefMustTake,
 } from './state';
-export { isNameTaken, nameKey, normalizeName } from './names';
+export { normalizeName } from './names';
 export { compareOrdinal, getOwn, hasOwn, isSafeId } from './ids';
 export {
   DEALT_ROLE_IDS,
@@ -29,7 +29,6 @@ export {
   MIN_PLAYERS,
   MIN_WEREWOLVES,
   NAME_MAX_LENGTH,
-  NAME_MIN_LENGTH,
   ROLE_IDS,
   ROLES,
   SPECIAL_ROLE_IDS,
