@@ -1,4 +1,5 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { newPhone, saveEvidence } from '../helpers/phone';
 
 /**
  * E4: the visits counter pill on the Start screen.
@@ -12,12 +13,6 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 const EVIDENCE = 'production/qa/evidence/ux-e4';
 const VISIT_DAY_KEY = 'ww-visit-day';
 const GUEST_ID_KEY = 'werewolf.guestId';
-
-async function newPhone(context: BrowserContext): Promise<Page> {
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 390, height: 844 });
-  return page;
-}
 
 const pillOf = (p: Page) => p.getByRole('note');
 const helpOf = (p: Page) => p.getByRole('button', { name: 'How to play' });
@@ -52,7 +47,7 @@ test('first visit in a fresh browser shows "1 visit", records today and does not
   expect(await start.evaluate((key) => sessionStorage.getItem(key), GUEST_ID_KEY)).toBeNull();
 
   await start.waitForTimeout(300);
-  await start.screenshot({ path: `${EVIDENCE}/start-visits.png` });
+  await saveEvidence(start, `${EVIDENCE}/start-visits.png`);
 });
 
 test('same day: a reload and a second tab in the same browser do not count again', async ({ context }) => {

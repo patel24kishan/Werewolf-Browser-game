@@ -1,12 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { newPhone, saveEvidence } from '../helpers/phone';
 
 const EVIDENCE = 'production/qa/evidence/feature-5';
-
-async function newPhone(context: BrowserContext): Promise<Page> {
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 390, height: 844 });
-  return page;
-}
 
 /** Walks the host through setup (default 8 players, Moderating) to the lobby. */
 async function toLobby(host: Page): Promise<void> {
@@ -31,7 +26,7 @@ test('host creates a session and two players join and ready up', async ({ contex
   await host.goto('/');
   await expect(host.getByRole('heading', { name: 'WEREWOLF' })).toBeVisible();
   await expect(host.getByRole('button', { name: 'Back' })).toHaveCount(0);
-  await host.screenshot({ path: `${EVIDENCE}/start.png` });
+  await saveEvidence(host, `${EVIDENCE}/start.png`);
 
   await host.getByRole('button', { name: 'Create session' }).click();
   await expect(host).toHaveURL(/\/host\?code=[A-Z0-9]{4}$/);
@@ -56,8 +51,8 @@ test('host creates a session and two players join and ready up', async ({ contex
   await expect(ben.getByText('Tap again to undo.')).toBeVisible();
 
   await ben.waitForTimeout(400); // let the button colour transition finish
-  await host.screenshot({ path: `${EVIDENCE}/host-lobby.png` });
-  await ben.screenshot({ path: `${EVIDENCE}/player-lobby.png` });
+  await saveEvidence(host, `${EVIDENCE}/host-lobby.png`);
+  await saveEvidence(ben, `${EVIDENCE}/player-lobby.png`);
 
   // Tapping again undoes it.
   await ben.getByRole('button', { name: "I'm ready" }).click();
@@ -85,19 +80,19 @@ test('join screens: bad code, unknown code, name taken, evidence screenshots', a
   await input.fill('');
   await input.fill(code.toLowerCase());
   await expect(input).toHaveValue(code);
-  await phone.screenshot({ path: `${EVIDENCE}/join-code.png` });
+  await saveEvidence(phone, `${EVIDENCE}/join-code.png`);
 
   // Scan view: no camera in headless Chromium, so the message and the way back show.
   await phone.getByRole('button', { name: "Scan the host's QR code" }).click();
   await expect(phone.getByRole('heading', { name: 'Camera not available' })).toBeVisible();
-  await phone.screenshot({ path: `${EVIDENCE}/join-scan-denied.png` });
+  await saveEvidence(phone, `${EVIDENCE}/join-scan-denied.png`);
   await phone.getByRole('button', { name: 'Type the code instead' }).click();
   await phone.getByLabel('Game code').fill(code);
 
   await phone.getByRole('button', { name: 'Continue' }).click();
   await expect(phone.getByLabel('Your name')).toBeVisible();
   await phone.getByLabel('Your name').fill('Asha');
-  await phone.screenshot({ path: `${EVIDENCE}/join-name.png` });
+  await saveEvidence(phone, `${EVIDENCE}/join-name.png`);
   await phone.getByRole('button', { name: 'Join the village' }).click();
   await expect(phone.locator('.field__error')).toHaveText('That name is taken. Try another.');
 

@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { dealCountdownDone, joinAs, newPhone, saveEvidence } from '../helpers/phone';
 
 const EVIDENCE = 'production/qa/evidence/bug-b3';
 const NAMES = ['Asha', 'Ben', 'Chloé', 'Dev', 'Farah'] as const;
@@ -11,31 +12,6 @@ const PANEL_TITLE = 'Your turn: the 2 spare cards';
  * so a deal that hides the Thief is thrown away and a new room is made.
  */
 const MAX_DEALS = 10;
-
-async function newPhone(context: BrowserContext): Promise<Page> {
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 390, height: 844 });
-  return page;
-}
-
-/**
- * A2: after the deal every phone (players and host) shows the "Dealing the cards"
- * countdown (3, 2, 1; 3.5 s) over its screen. Call once the dealt screen is there
- * (it renders underneath straight away); waits until the countdown is gone.
- */
-async function dealCountdownDone(p: Page): Promise<void> {
-  await expect(p.getByRole('dialog', { name: 'Dealing the cards' })).toHaveCount(0, { timeout: 10_000 });
-}
-
-async function joinAs(context: BrowserContext, code: string, name: string): Promise<Page> {
-  const page = await newPhone(context);
-  await page.goto(`/join?code=${code}`);
-  await page.getByLabel('Your name').fill(name);
-  await page.getByRole('button', { name: 'Join the village' }).click();
-  await expect(page.getByRole('heading', { name: 'Waiting for the village' })).toBeVisible();
-  await page.getByRole('button', { name: "I'm ready" }).click();
-  return page;
-}
 
 /** The role name the host's card overlay shows for `name`, plus its note ("Swapped from the Thief"). */
 async function overlay(host: Page, name: string): Promise<{ role: string; swapped: boolean }> {
@@ -195,7 +171,7 @@ test('the Thief takes a spare: new role on the phone and on the host overlay; th
 
   await expect(panel(p)).toBeVisible();
   await p.waitForTimeout(300);
-  await p.screenshot({ path: `${EVIDENCE}/thief-panel-hidden.png` });
+  await saveEvidence(p, `${EVIDENCE}/thief-panel-hidden.png`);
 
   const shown = await showSpares(p, spares);
   await expect(p.locator('.thief__card')).toHaveCount(2);
@@ -205,7 +181,7 @@ test('the Thief takes a spare: new role on the phone and on the host overlay; th
   // Bring the panel to the top so the spares and their buttons are in the shot.
   await panel(p).evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await p.waitForTimeout(300);
-  await p.screenshot({ path: `${EVIDENCE}/thief-spares-shown.png` });
+  await saveEvidence(p, `${EVIDENCE}/thief-spares-shown.png`);
 
   // Take the second spare.
   const taken = shown[1];
@@ -216,7 +192,7 @@ test('the Thief takes a spare: new role on the phone and on the host overlay; th
   // The new card arrives face down; flipped, it is the taken role.
   expect(await flippedRole(p)).toBe(taken);
   await p.waitForTimeout(500);
-  await p.screenshot({ path: `${EVIDENCE}/thief-after-swap.png` });
+  await saveEvidence(p, `${EVIDENCE}/thief-after-swap.png`);
 
   // Host: the overlay shows the new role and the swap note, nobody else has the note.
   await host.getByRole('list', { name: 'Players' }).getByRole('button', { name: thief, exact: true }).click();
@@ -224,7 +200,7 @@ test('the Thief takes a spare: new role on the phone and on the host overlay; th
   await expect(dialog.getByRole('heading', { level: 2, name: taken, exact: true })).toBeVisible();
   await expect(dialog.getByText('Swapped from the Thief')).toBeVisible();
   await host.waitForTimeout(300);
-  await host.screenshot({ path: `${EVIDENCE}/host-overlay-swapped.png` });
+  await saveEvidence(host, `${EVIDENCE}/host-overlay-swapped.png`);
   await host.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   for (const n of NAMES.filter((x) => x !== thief)) expect(await overlay(host, n)).toEqual({ role: roles[n], swapped: false });

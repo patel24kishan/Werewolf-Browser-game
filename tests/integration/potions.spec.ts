@@ -1,33 +1,9 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { dealCountdownDone, joinAs, newPhone, saveEvidence } from '../helpers/phone';
 
 const EVIDENCE = 'production/qa/evidence/ux-e1';
 /** Text from the host-only potion tracker; none of it may reach a player's phone (case-sensitive). */
 const POTION_TEXT = /Heal potion|Poison potion|Witch potions/;
-
-async function newPhone(context: BrowserContext): Promise<Page> {
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 390, height: 844 });
-  return page;
-}
-
-/**
- * A2: after the deal every phone (players and host) shows the "Dealing the cards"
- * countdown (3, 2, 1; 3.5 s) over its screen. Call once the dealt screen is there
- * (it renders underneath straight away); waits until the countdown is gone.
- */
-async function dealCountdownDone(p: Page): Promise<void> {
-  await expect(p.getByRole('dialog', { name: 'Dealing the cards' })).toHaveCount(0, { timeout: 10_000 });
-}
-
-async function joinAs(context: BrowserContext, code: string, name: string): Promise<Page> {
-  const page = await newPhone(context);
-  await page.goto(`/join?code=${code}`);
-  await page.getByLabel('Your name').fill(name);
-  await page.getByRole('button', { name: 'Join the village' }).click();
-  await expect(page.getByRole('heading', { name: 'Waiting for the village' })).toBeVisible();
-  await page.getByRole('button', { name: "I'm ready" }).click();
-  return page;
-}
 
 /** Moderating host, 5 players (with the Witch when `witch`), dealt, Sheriff skipped. */
 async function dealtGame(context: BrowserContext, witch: boolean): Promise<{ host: Page; phones: Page[] }> {
@@ -85,14 +61,14 @@ test('witch in the deck: potion tracker toggles, persists over reload, survives 
   await expectPotion(poison(host), false);
   await expectNoPotionsOnPlayers(phones);
   await host.waitForTimeout(300);
-  await host.screenshot({ path: `${EVIDENCE}/dashboard-potions-available.png` });
+  await saveEvidence(host, `${EVIDENCE}/dashboard-potions-available.png`);
 
   // 2. Heal used; the state lives in the room, so a reload keeps it.
   await heal(host).click();
   await expectPotion(heal(host), true);
   await expectPotion(poison(host), false);
   await host.waitForTimeout(300);
-  await host.screenshot({ path: `${EVIDENCE}/dashboard-potions-heal-used.png` });
+  await saveEvidence(host, `${EVIDENCE}/dashboard-potions-heal-used.png`);
   await host.reload();
   await expect(host.getByRole('heading', { name: 'Cards dealt' })).toBeVisible();
   await expectPotion(heal(host), true);

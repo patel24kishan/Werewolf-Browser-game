@@ -1,31 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { dealCountdownDone, joinAs, newPhone, saveEvidence } from '../helpers/phone';
 
 const EVIDENCE = 'production/qa/evidence/feature-9';
-
-async function newPhone(context: BrowserContext): Promise<Page> {
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 390, height: 844 });
-  return page;
-}
-
-/**
- * A2: after the deal every phone (players and host) shows the "Dealing the cards"
- * countdown (3, 2, 1; 3.5 s) over its screen. Call once the dealt screen is there
- * (it renders underneath straight away); waits until the countdown is gone.
- */
-async function dealCountdownDone(p: Page): Promise<void> {
-  await expect(p.getByRole('dialog', { name: 'Dealing the cards' })).toHaveCount(0, { timeout: 10_000 });
-}
-
-async function joinAs(context: BrowserContext, code: string, name: string): Promise<Page> {
-  const page = await newPhone(context);
-  await page.goto(`/join?code=${code}`);
-  await page.getByLabel('Your name').fill(name);
-  await page.getByRole('button', { name: 'Join the village' }).click();
-  await expect(page.getByRole('heading', { name: 'Waiting for the village' })).toBeVisible();
-  await page.getByRole('button', { name: "I'm ready" }).click();
-  return page;
-}
 
 /** Moderating host, 5 players, deal. `sheriffOn` false turns the setup switch off first. */
 async function deal(context: BrowserContext, sheriffOn: boolean): Promise<{ host: Page; phones: Record<string, Page> }> {
@@ -61,14 +37,14 @@ test('assign the Sheriff, see the badge, then pass the card on when the Sheriff 
   await expect(host.getByRole('button', { name: 'Give the Sheriff card' })).toBeDisabled();
   await host.getByRole('radio', { name: 'Chloé' }).check();
   await host.waitForTimeout(300);
-  await host.screenshot({ path: `${EVIDENCE}/assign-sheriff.png` });
+  await saveEvidence(host, `${EVIDENCE}/assign-sheriff.png`);
   await give.click();
 
   const chloe = phones['Chloé'];
   await expect(sheriffHeading(chloe)).toBeVisible();
   await expect(chloe.getByAltText('Sheriff card')).toBeVisible();
   await chloe.waitForTimeout(1500);
-  await chloe.screenshot({ path: `${EVIDENCE}/player-sheriff.png` });
+  await saveEvidence(chloe, `${EVIDENCE}/player-sheriff.png`);
   for (const n of ['Asha', 'Ben', 'Dev', 'Farah']) {
     await expect(phones[n].getByRole('heading', { name: 'Your card has arrived' })).toBeVisible();
     await expect(sheriffHeading(phones[n])).toHaveCount(0);
@@ -78,7 +54,7 @@ test('assign the Sheriff, see the badge, then pass the card on when the Sheriff 
   const badge = host.locator('.drow', { hasText: 'Chloé' }).locator('.drow__badge');
   await expect(badge).toHaveText('Sheriff');
   await expect(host.locator('.drow__badge')).toHaveCount(1);
-  await host.screenshot({ path: `${EVIDENCE}/dashboard-sheriff-badge.png` });
+  await saveEvidence(host, `${EVIDENCE}/dashboard-sheriff-badge.png`);
 
   // The Sheriff taps the tile to see the secret role card.
   await chloe.getByRole('button', { name: /Your secret role card/ }).click();
@@ -93,7 +69,7 @@ test('assign the Sheriff, see the badge, then pass the card on when the Sheriff 
   await host.getByRole('button', { name: 'Reveal' }).click();
   await expect(host.getByText('The Sheriff died. Ask them to name a successor.')).toBeVisible();
   await expect(host.locator('.drow', { hasText: 'Chloé' }).locator('.drow__badge')).toBeVisible();
-  await host.screenshot({ path: `${EVIDENCE}/succession-prompt.png` });
+  await saveEvidence(host, `${EVIDENCE}/succession-prompt.png`);
 
   await host.getByRole('button', { name: 'Choose the new Sheriff' }).click();
   await expect(host.getByRole('radio', { name: 'Chloé' })).toHaveCount(0);

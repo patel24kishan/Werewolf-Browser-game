@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { createSession, dealCountdownDone, newPhone, saveEvidence } from '../helpers/phone';
 
 /**
  * B2: "Rejoin game XXXX" on Start for the phone that hosts a room.
@@ -16,37 +17,12 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 const EVIDENCE = 'production/qa/evidence/bug-b2';
 const KEY = 'ww-last-host-room';
 
-async function newPhone(context: BrowserContext): Promise<Page> {
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 390, height: 844 });
-  return page;
-}
-
-/**
- * A2: after the deal every phone (players and host) shows the "Dealing the cards"
- * countdown (3, 2, 1; 3.5 s) over its screen. Call once the dealt screen is there
- * (it renders underneath straight away); waits until the countdown is gone.
- */
-async function dealCountdownDone(p: Page): Promise<void> {
-  await expect(p.getByRole('dialog', { name: 'Dealing the cards' })).toHaveCount(0, { timeout: 10_000 });
-}
-
 /** A tab on Start that holds the in-memory database across the host's navigations. */
 async function keeper(context: BrowserContext): Promise<Page> {
   const page = await newPhone(context);
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Create session' })).toBeVisible();
   return page;
-}
-
-async function createSession(context: BrowserContext): Promise<{ host: Page; code: string }> {
-  const host = await newPhone(context);
-  await host.goto('/');
-  await host.getByRole('button', { name: 'Create session' }).click();
-  await expect(host).toHaveURL(/\/host\?code=[A-Z0-9]{4}$/);
-  const code = new URL(host.url()).searchParams.get('code')!;
-  await expect(host.getByRole('img', { name: `QR code to join game ${code}` })).toBeVisible();
-  return { host, code };
 }
 
 async function joinAs(context: BrowserContext, code: string, name: string): Promise<Page> {
@@ -80,7 +56,7 @@ test('host returns to Start: Rejoin game XXXX sits above Create session and lead
   const createBox = (await create.boundingBox())!;
   expect(rejoinBox.y + rejoinBox.height).toBeLessThanOrEqual(createBox.y);
   await host.waitForTimeout(300);
-  await host.screenshot({ path: `${EVIDENCE}/start-rejoin.png` });
+  await saveEvidence(host, `${EVIDENCE}/start-rejoin.png`);
 
   await rejoin.click();
   await expect(host).toHaveURL(new RegExp(`/host\\?code=${code}$`));

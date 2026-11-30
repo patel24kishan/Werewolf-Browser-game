@@ -1,33 +1,9 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { dealCountdownDone, joinAs, newPhone, saveEvidence, vibrations } from '../helpers/phone';
 import roles from '../../src/game/data/roles.json';
 
 const EVIDENCE = 'production/qa/evidence/feature-8';
 const ROLE_NAMES = Object.values(roles).map((r) => r.name);
-
-async function newPhone(context: BrowserContext): Promise<Page> {
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 390, height: 844 });
-  return page;
-}
-
-/**
- * A2: after the deal every phone (players and host) shows the "Dealing the cards"
- * countdown (3, 2, 1; 3.5 s) over its screen. Call once the dealt screen is there
- * (it renders underneath straight away); waits until the countdown is gone.
- */
-async function dealCountdownDone(p: Page): Promise<void> {
-  await expect(p.getByRole('dialog', { name: 'Dealing the cards' })).toHaveCount(0, { timeout: 10_000 });
-}
-
-async function joinAs(context: BrowserContext, code: string, name: string): Promise<Page> {
-  const page = await newPhone(context);
-  await page.goto(`/join?code=${code}`);
-  await page.getByLabel('Your name').fill(name);
-  await page.getByRole('button', { name: 'Join the village' }).click();
-  await expect(page.getByRole('heading', { name: 'Waiting for the village' })).toBeVisible();
-  await page.getByRole('button', { name: "I'm ready" }).click();
-  return page;
-}
 
 /** A moderating host plus five dealt players. */
 async function dealtGame(context: BrowserContext): Promise<{ host: Page; code: string; phones: Record<string, Page> }> {
@@ -64,8 +40,6 @@ async function dealtGame(context: BrowserContext): Promise<{ host: Page; code: s
   return { host, code, phones };
 }
 
-const vibrations = (p: Page) => p.evaluate(() => (window as unknown as { __vibrations: number[][] }).__vibrations.length);
-
 test('card overlay: a name tap shows that player\'s role and Escape closes it', async ({ context }) => {
   const { host } = await dealtGame(context);
   await expect(host.getByRole('heading', { name: 'Cards dealt' })).toBeVisible();
@@ -77,7 +51,7 @@ test('card overlay: a name tap shows that player\'s role and Escape closes it', 
   expect(ROLE_NAMES).toContain(role);
   await expect(dialog.getByText('Tap anywhere to close')).toBeVisible();
   await host.waitForTimeout(300);
-  await host.screenshot({ path: `${EVIDENCE}/card-overlay.png` });
+  await saveEvidence(host, `${EVIDENCE}/card-overlay.png`);
   await host.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(nameButton).toBeFocused();
@@ -94,7 +68,7 @@ test('night: toggle, confirm, undo, confirm, reveal; only the victim sees the at
   await toggle.check();
   await expect(toggle).toBeChecked();
   await host.waitForTimeout(200);
-  await host.screenshot({ path: `${EVIDENCE}/dashboard-night.png` });
+  await saveEvidence(host, `${EVIDENCE}/dashboard-night.png`);
 
   // Confirm, undo the lock, confirm again.
   await host.getByRole('button', { name: 'Lock in 1 kill' }).click();
@@ -102,7 +76,7 @@ test('night: toggle, confirm, undo, confirm, reveal; only the victim sees the at
   await expect(sheet.getByText("Lock in tonight's kills?")).toBeVisible();
   await expect(sheet.getByText('Farah', { exact: true })).toBeVisible();
   await host.waitForTimeout(200);
-  await host.screenshot({ path: `${EVIDENCE}/confirm-sheet.png` });
+  await saveEvidence(host, `${EVIDENCE}/confirm-sheet.png`);
   await sheet.getByRole('button', { name: 'Lock in', exact: true }).click();
   await expect(host.getByRole('heading', { name: 'Dawn' })).toBeVisible();
   await expect(host.getByText('1 kill locked')).toBeVisible();
@@ -117,7 +91,7 @@ test('night: toggle, confirm, undo, confirm, reveal; only the victim sees the at
   await expect(farah.getByRole('heading', { name: 'The wolves got you' })).toHaveCount(0);
   expect(await vibrations(farah)).toBe(0);
   await host.waitForTimeout(200);
-  await host.screenshot({ path: `${EVIDENCE}/dawn-reveal.png` });
+  await saveEvidence(host, `${EVIDENCE}/dawn-reveal.png`);
 
   await host.getByRole('button', { name: 'Reveal' }).click();
 
@@ -134,7 +108,7 @@ test('night: toggle, confirm, undo, confirm, reveal; only the victim sees the at
   await expect.poll(() => vibrations(farah)).toBe(1);
   expect(await farah.evaluate(() => (window as unknown as { __vibrations: number[][] }).__vibrations[0])).toEqual([200, 100, 300]);
   await farah.waitForTimeout(1600);
-  await farah.screenshot({ path: `${EVIDENCE}/victim-attack-end.png` });
+  await saveEvidence(farah, `${EVIDENCE}/victim-attack-end.png`);
 
   for (const p of bystanders) {
     await expect(p.getByRole('heading', { name: 'Your card has arrived' })).toBeVisible();
@@ -150,7 +124,7 @@ test('night: toggle, confirm, undo, confirm, reveal; only the victim sees the at
   await expect(host.getByRole('checkbox', { name: 'Killed: Farah' })).not.toBeChecked();
   await expect(host.locator('li.drow--dead', { hasText: 'Farah' })).toHaveCount(1);
   await expect(host.locator('li.drow--killed')).toHaveCount(0);
-  await host.screenshot({ path: `${EVIDENCE}/dashboard-day-dead-row.png` });
+  await saveEvidence(host, `${EVIDENCE}/dashboard-day-dead-row.png`);
   await host.getByRole('button', { name: 'Night falls' }).click();
   await expect(host.getByRole('heading', { name: 'Night', exact: true })).toBeVisible();
   await expect(host.getByRole('checkbox', { name: 'Killed: Farah' })).toBeDisabled();
@@ -167,5 +141,5 @@ test('night: toggle, confirm, undo, confirm, reveal; only the victim sees the at
   await farah.reload();
   await expect(farah.getByRole('heading', { name: 'The wolves got you' })).toBeVisible();
   await expect(farah.locator('.dead')).toHaveAttribute('data-playing', 'false');
-  await farah.screenshot({ path: `${EVIDENCE}/victim-attack-reduced-motion.png` });
+  await saveEvidence(farah, `${EVIDENCE}/victim-attack-reduced-motion.png`);
 });

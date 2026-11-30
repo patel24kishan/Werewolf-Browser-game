@@ -1,23 +1,9 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { dealCountdownDone, newPhone, saveEvidence } from '../helpers/phone';
 
 const EVIDENCE = 'production/qa/evidence/ux-e2';
 const LOBBY_CAPTION = 'Point a phone camera at this code to join.';
 const AFTER_DEAL_CAPTION = 'New players can join when the next game is set up.';
-
-async function newPhone(context: BrowserContext): Promise<Page> {
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 390, height: 844 });
-  return page;
-}
-
-/**
- * A2: after the deal every phone (players and host) shows the "Dealing the cards"
- * countdown (3, 2, 1; 3.5 s) over its screen. Call once the dealt screen is there
- * (it renders underneath straight away); waits until the countdown is gone.
- */
-async function dealCountdownDone(p: Page): Promise<void> {
-  await expect(p.getByRole('dialog', { name: 'Dealing the cards' })).toHaveCount(0, { timeout: 10_000 });
-}
 
 /** Creates a session and returns the host page and its code (still on the setup step). */
 async function createSession(context: BrowserContext): Promise<{ host: Page; code: string }> {
@@ -69,7 +55,7 @@ test('host lobby: the pill opens the QR view; Escape closes it and focus returns
   await expect(dialog.getByText(AFTER_DEAL_CAPTION)).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Close' }).first()).toBeFocused();
   await host.waitForTimeout(300);
-  await host.screenshot({ path: `${EVIDENCE}/qr-lobby.png` });
+  await saveEvidence(host, `${EVIDENCE}/qr-lobby.png`);
 
   await host.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
@@ -121,7 +107,7 @@ test('after the deal: the Card screen pill shows the after-deal caption', async 
   const dialog = await openQr(asha, code, AFTER_DEAL_CAPTION);
   await expect(dialog.getByText(LOBBY_CAPTION)).toHaveCount(0);
   await asha.waitForTimeout(300);
-  await asha.screenshot({ path: `${EVIDENCE}/qr-after-deal.png` });
+  await saveEvidence(asha, `${EVIDENCE}/qr-after-deal.png`);
   await asha.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(pillOf(asha, code)).toBeFocused();

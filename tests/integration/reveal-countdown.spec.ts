@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { dealCountdownDone, joinAs, newPhone, saveEvidence, vibrations } from '../helpers/phone';
 import roles from '../../src/game/data/roles.json';
 
 /**
@@ -15,31 +16,6 @@ const LABEL = 'Dawn: the night is revealed';
 /** 0.5 s lead-in + 3 × 1 s numbers + 6 s result (REVEAL_COUNTDOWN). */
 const WINDOW_MS = 9500;
 
-async function newPhone(context: BrowserContext): Promise<Page> {
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 390, height: 844 });
-  return page;
-}
-
-/**
- * A2: after the deal every phone (players and host) shows the "Dealing the cards"
- * countdown (3, 2, 1; 3.5 s) over its screen. Call once the dealt screen is there
- * (it renders underneath straight away); waits until the countdown is gone.
- */
-async function dealCountdownDone(p: Page): Promise<void> {
-  await expect(p.getByRole('dialog', { name: 'Dealing the cards' })).toHaveCount(0, { timeout: 10_000 });
-}
-
-async function joinAs(context: BrowserContext, code: string, name: string): Promise<Page> {
-  const page = await newPhone(context);
-  await page.goto(`/join?code=${code}`);
-  await page.getByLabel('Your name').fill(name);
-  await page.getByRole('button', { name: 'Join the village' }).click();
-  await expect(page.getByRole('heading', { name: 'Waiting for the village' })).toBeVisible();
-  await page.getByRole('button', { name: "I'm ready" }).click();
-  return page;
-}
-
 /** Every page records navigator.vibrate calls instead of buzzing (as in night.spec.ts). */
 async function stubVibrate(context: BrowserContext): Promise<void> {
   await context.addInitScript(() => {
@@ -54,8 +30,6 @@ async function stubVibrate(context: BrowserContext): Promise<void> {
     });
   });
 }
-
-const vibrations = (p: Page) => p.evaluate(() => (window as unknown as { __vibrations: number[][] }).__vibrations.length);
 
 /**
  * A 5-player room, dealt, Sheriff skipped. Moderating: the host runs the
@@ -188,7 +162,7 @@ test('no deaths: every phone shows "Everyone survived the night" and nobody vibr
     await expect(overlay(p).getByText('Killed tonight')).toHaveCount(0);
   }
   await phones.Asha.waitForTimeout(300); // let the result fade in
-  await phones.Asha.screenshot({ path: `${EVIDENCE}/result-nobody.png` });
+  await saveEvidence(phones.Asha, `${EVIDENCE}/result-nobody.png`);
 
   // Close it (Continue on one phone, Escape on another, the rest time out) and check nobody buzzed.
   await overlay(phones.Asha).getByRole('button', { name: 'Continue' }).click();
@@ -219,7 +193,7 @@ test('two victims: both names on every phone, never a role', async ({ context })
   const asha = phones.Asha;
   await expect(overlay(asha).locator('.countdown__num')).toHaveText('3', { timeout: 5000 });
   await asha.waitForTimeout(250); // past the pulse's fade-in, still well inside the 1 s of "3"
-  await asha.screenshot({ path: `${EVIDENCE}/countdown-3.png` });
+  await saveEvidence(asha, `${EVIDENCE}/countdown-3.png`);
 
   for (const p of Object.values(phones)) {
     const dialog = overlay(p);
@@ -233,7 +207,7 @@ test('two victims: both names on every phone, never a role', async ({ context })
     expect(await vibrations(p)).toBe(0);
   }
   await asha.waitForTimeout(300);
-  await asha.screenshot({ path: `${EVIDENCE}/result-killed.png` });
+  await saveEvidence(asha, `${EVIDENCE}/result-killed.png`);
 
   // The victims' attacks start once they close it.
   for (const v of [phones.Ben, phones.Dev]) {

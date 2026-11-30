@@ -1,33 +1,9 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { dealCountdownDone, faceDown, faceUp, joinAs, newPhone, saveEvidence } from '../helpers/phone';
 import roles from '../../src/game/data/roles.json';
 
 const EVIDENCE = 'production/qa/evidence/feature-7';
 const ALL_NAMES = Object.values(roles).map((r) => r.name);
-
-async function newPhone(context: BrowserContext): Promise<Page> {
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 390, height: 844 });
-  return page;
-}
-
-/**
- * A2: after the deal every phone (players and host) shows the "Dealing the cards"
- * countdown (3, 2, 1; 3.5 s) over its screen. Call once the dealt screen is there
- * (it renders underneath straight away); waits until the countdown is gone.
- */
-async function dealCountdownDone(p: Page): Promise<void> {
-  await expect(p.getByRole('dialog', { name: 'Dealing the cards' })).toHaveCount(0, { timeout: 10_000 });
-}
-
-async function joinAs(context: BrowserContext, code: string, name: string): Promise<Page> {
-  const page = await newPhone(context);
-  await page.goto(`/join?code=${code}`);
-  await page.getByLabel('Your name').fill(name);
-  await page.getByRole('button', { name: 'Join the village' }).click();
-  await expect(page.getByRole('heading', { name: 'Waiting for the village' })).toBeVisible();
-  await page.getByRole('button', { name: "I'm ready" }).click();
-  return page;
-}
 
 async function setupHost(context: BrowserContext, playingName?: string): Promise<{ host: Page; code: string }> {
   const host = await newPhone(context);
@@ -48,9 +24,6 @@ async function setupHost(context: BrowserContext, playingName?: string): Promise
   return { host, code };
 }
 
-const faceDown = (p: Page) => p.getByRole('button', { name: 'Your card, face down. Tap to reveal.' });
-const faceUp = (p: Page) => p.getByRole('button', { name: /^Your card: .+\. Tap to hide\.$/ });
-
 async function roleOf(p: Page): Promise<string> {
   const label = (await faceUp(p).getAttribute('aria-label'))!;
   return /^Your card: (.+)\. Tap to hide\.$/.exec(label)![1];
@@ -70,7 +43,7 @@ test('deal: each phone sees only its own card; flip toggles; reload keeps the ro
     await expect(p.getByText('Keep your screen away from your neighbours.')).toBeVisible();
   }
   await phones[0].waitForTimeout(600);
-  await phones[0].screenshot({ path: `${EVIDENCE}/card-face-down.png` });
+  await saveEvidence(phones[0], `${EVIDENCE}/card-face-down.png`);
 
   const seen: string[] = [];
   for (const p of phones) {
@@ -86,7 +59,7 @@ test('deal: each phone sees only its own card; flip toggles; reload keeps the ro
   }
   expect([...seen].sort()).toEqual(['Seer', 'Simple Villager', 'Simple Villager', 'Simple Villager', 'Werewolf']);
   await phones[0].waitForTimeout(800);
-  await phones[0].screenshot({ path: `${EVIDENCE}/card-face-up.png` });
+  await saveEvidence(phones[0], `${EVIDENCE}/card-face-up.png`);
 
   await faceUp(phones[1]).click();
   await expect(faceDown(phones[1])).toHaveAttribute('aria-pressed', 'false');
@@ -105,7 +78,7 @@ test('deal: each phone sees only its own card; flip toggles; reload keeps the ro
   await expect(faceUp(phones[0])).toBeVisible();
   await expect(phones[0].locator('.rcard')).toHaveAttribute('data-motion', 'reduced');
   await phones[0].waitForTimeout(500);
-  await phones[0].screenshot({ path: `${EVIDENCE}/card-face-up-reduced-motion.png` });
+  await saveEvidence(phones[0], `${EVIDENCE}/card-face-up-reduced-motion.png`);
 });
 
 test('a playing host sees their own card on /host', async ({ context }) => {
@@ -119,7 +92,7 @@ test('a playing host sees their own card on /host', async ({ context }) => {
   await expect(host.getByRole('heading', { name: 'Your card has arrived' })).toBeVisible();
   await expect(host.getByText('Hosta', { exact: true })).toBeVisible();
   await host.waitForTimeout(600);
-  await host.screenshot({ path: `${EVIDENCE}/playing-host-card.png` });
+  await saveEvidence(host, `${EVIDENCE}/playing-host-card.png`);
   await faceDown(host).click();
   await expect(faceUp(host)).toBeVisible();
 });

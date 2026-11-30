@@ -1,21 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { createSession, dealCountdownDone, newPhone, saveEvidence } from '../helpers/phone';
 
 const EVIDENCE = 'production/qa/evidence/feature-6';
-
-async function newPhone(context: BrowserContext): Promise<Page> {
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 390, height: 844 });
-  return page;
-}
-
-/**
- * A2: after the deal every phone (players and host) shows the "Dealing the cards"
- * countdown (3, 2, 1; 3.5 s) over its screen. Call once the dealt screen is there
- * (it renders underneath straight away); waits until the countdown is gone.
- */
-async function dealCountdownDone(p: Page): Promise<void> {
-  await expect(p.getByRole('dialog', { name: 'Dealing the cards' })).toHaveCount(0, { timeout: 10_000 });
-}
 
 async function joinAs(context: BrowserContext, code: string, name: string, ready = false): Promise<Page> {
   const page = await newPhone(context);
@@ -27,21 +13,11 @@ async function joinAs(context: BrowserContext, code: string, name: string, ready
   return page;
 }
 
-async function createSession(context: BrowserContext): Promise<{ host: Page; code: string }> {
-  const host = await newPhone(context);
-  await host.goto('/');
-  await host.getByRole('button', { name: 'Create session' }).click();
-  await expect(host).toHaveURL(/\/host\?code=[A-Z0-9]{4}$/);
-  const code = new URL(host.url()).searchParams.get('code')!;
-  await expect(host.getByRole('img', { name: `QR code to join game ${code}` })).toBeVisible();
-  return { host, code };
-}
-
 test('host sets up 5 players with Witch and Thief, then deals from the lobby', async ({ context }) => {
   const { host, code } = await createSession(context);
   await expect(host.getByText('Players join with this code')).toBeVisible();
   await expect(host.getByRole('radio', { name: /Moderating/ })).toBeChecked();
-  await host.screenshot({ path: `${EVIDENCE}/session-created.png` });
+  await saveEvidence(host, `${EVIDENCE}/session-created.png`);
   await host.getByRole('button', { name: 'Next: choose players & cards' }).click();
 
   // Players & roles: default 8, step down to 5.
@@ -57,7 +33,7 @@ test('host sets up 5 players with Witch and Thief, then deals from the lobby', a
   await host.getByRole('button', { name: 'Witch' }).click();
   await host.getByRole('button', { name: 'Thief' }).click();
   await expect(host.getByRole('button', { name: 'Witch' })).toHaveAttribute('aria-pressed', 'true');
-  await host.screenshot({ path: `${EVIDENCE}/players-roles.png` });
+  await saveEvidence(host, `${EVIDENCE}/players-roles.png`);
 
   // Too many specials shows an error and refuses to go on.
   await host.getByRole('button', { name: 'Hunter' }).click();
@@ -71,7 +47,7 @@ test('host sets up 5 players with Witch and Thief, then deals from the lobby', a
   await host.getByRole('button', { name: 'Next: review deck' }).click();
   await expect(host.getByRole('heading', { name: 'Review the deck' })).toBeVisible();
   await expect(host.getByText('7 cards: 5 players + 2 spare for the Thief')).toBeVisible();
-  await host.screenshot({ path: `${EVIDENCE}/review-deck.png` });
+  await saveEvidence(host, `${EVIDENCE}/review-deck.png`);
 
   // Back and Edit return to the previous step; then on to the lobby.
   await host.getByRole('button', { name: 'Edit' }).click();
@@ -94,7 +70,7 @@ test('host sets up 5 players with Witch and Thief, then deals from the lobby', a
   await expect(start).toHaveText('Start — waiting for Dev and Emeka');
   await phones[4].getByRole('button', { name: "I'm ready" }).click();
   await expect(start).toHaveText('Start — waiting for Dev');
-  await host.screenshot({ path: `${EVIDENCE}/lobby-waiting.png` });
+  await saveEvidence(host, `${EVIDENCE}/lobby-waiting.png`);
   await phones[3].getByRole('button', { name: "I'm ready" }).click();
   await expect(start).toHaveText('Start');
   await expect(start).toBeEnabled();
@@ -117,7 +93,7 @@ test('host sets up 5 players with Witch and Thief, then deals from the lobby', a
   await farah.getByRole('button', { name: "I'm ready" }).click();
   await expect(start).toBeEnabled();
   await host.waitForTimeout(300);
-  await host.screenshot({ path: `${EVIDENCE}/lobby-ready-to-start.png` });
+  await saveEvidence(host, `${EVIDENCE}/lobby-ready-to-start.png`);
 
   await start.click();
   await expect(host.getByRole('heading', { name: "Who's the Sheriff?" })).toBeVisible();

@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { dealCountdownDone, faceDown, faceUp, joinAs, newPhone, saveEvidence } from '../helpers/phone';
 
 /**
  * B1: players see "Host disconnected" while the host's phone is away.
@@ -24,31 +25,6 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 const EVIDENCE = 'production/qa/evidence/bug-b1';
 const GUEST_ID_KEY = 'werewolf.guestId';
 const HOST_AWAY_DELAY_MS = 3000;
-
-async function newPhone(context: BrowserContext): Promise<Page> {
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 390, height: 844 });
-  return page;
-}
-
-/**
- * A2: after the deal every phone (players and host) shows the "Dealing the cards"
- * countdown (3, 2, 1; 3.5 s) over its screen. Call once the dealt screen is there
- * (it renders underneath straight away); waits until the countdown is gone.
- */
-async function dealCountdownDone(p: Page): Promise<void> {
-  await expect(p.getByRole('dialog', { name: 'Dealing the cards' })).toHaveCount(0, { timeout: 10_000 });
-}
-
-async function joinAs(context: BrowserContext, code: string, name: string): Promise<Page> {
-  const page = await newPhone(context);
-  await page.goto(`/join?code=${code}`);
-  await page.getByLabel('Your name').fill(name);
-  await page.getByRole('button', { name: 'Join the village' }).click();
-  await expect(page.getByRole('heading', { name: 'Waiting for the village' })).toBeVisible();
-  await page.getByRole('button', { name: "I'm ready" }).click();
-  return page;
-}
 
 /** A moderating host in the lobby of a 5-player room. */
 async function lobby(context: BrowserContext): Promise<{ host: Page; code: string }> {
@@ -82,8 +58,6 @@ async function dealtGame(context: BrowserContext): Promise<{ host: Page; code: s
   return { host, code, phones };
 }
 
-const faceDown = (p: Page) => p.getByRole('button', { name: 'Your card, face down. Tap to reveal.' });
-const faceUp = (p: Page) => p.getByRole('button', { name: /^Your card: .+\. Tap to hide\.$/ });
 /** The card by CSS, so it is found even while the screen underneath is `inert`. */
 const cardUnder = (p: Page) => p.locator('.host-away-under [aria-label^="Your card"]');
 
@@ -146,7 +120,7 @@ test('dealt game: host tab closes, every player sees "Host disconnected" over th
   await expect(cardUnder(phones[1])).toHaveAttribute('aria-pressed', 'false');
 
   await phones[0].waitForTimeout(400);
-  await phones[0].screenshot({ path: `${EVIDENCE}/player-host-away.png` });
+  await saveEvidence(phones[0], `${EVIDENCE}/player-host-away.png`);
 
   // The host comes back in a new tab with the same guest identity.
   const back = await phoneWithIdentity(context, hostId!);
@@ -165,7 +139,7 @@ test('dealt game: host tab closes, every player sees "Host disconnected" over th
   await expect(phones[0].locator('.host-away-under')).not.toHaveAttribute('inert', /.*/);
 
   await phones[0].waitForTimeout(400);
-  await phones[0].screenshot({ path: `${EVIDENCE}/player-host-back.png` });
+  await saveEvidence(phones[0], `${EVIDENCE}/player-host-back.png`);
 
   // Tapping works again once the host is back.
   await faceUp(phones[3]).click();

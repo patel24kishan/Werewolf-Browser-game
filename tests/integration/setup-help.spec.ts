@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { saveEvidence } from '../helpers/phone';
 
 const EVIDENCE = 'production/qa/evidence/ux-e7';
 const TOPICS = ['What each role does', 'How many Werewolves?', 'Why the Thief adds 2 cards', 'Sheriff: dealt or voted?'];
@@ -29,7 +30,7 @@ test('setup help on Players & roles opens topics one at a time and tracks the pl
   const sheriffBox = await page.getByRole('switch', { name: /Elect a Sheriff/ }).boundingBox();
   const headBox = await head.boundingBox();
   expect(headBox!.y).toBeGreaterThan(sheriffBox!.y);
-  await page.screenshot({ path: `${EVIDENCE}/roles-help-closed.png`, fullPage: true, animations: 'disabled' });
+  await saveEvidence(page, `${EVIDENCE}/roles-help-closed.png`, { fullPage: true, animations: 'disabled' });
 
   // Opening shows every topic, all closed, plus the full-guide link.
   await head.click();
@@ -46,7 +47,7 @@ test('setup help on Players & roles opens topics one at a time and tracks the pl
   await expect(table.locator('tbody tr')).toHaveCount(5);
   await expect(currentRow(page)).toHaveCount(1);
   await expect(currentRow(page).locator('td')).toHaveText(['8', '2', '1']);
-  await page.screenshot({ path: `${EVIDENCE}/roles-help-werewolves-open.png`, fullPage: true, animations: 'disabled' });
+  await saveEvidence(page, `${EVIDENCE}/roles-help-werewolves-open.png`, { fullPage: true, animations: 'disabled' });
 
   // More players while the topic is open moves the highlighted row.
   await page.getByRole('button', { name: 'More players' }).click();
@@ -135,5 +136,5 @@ test('setup help on Review deck lists only the roles in the deck', async ({ page
   // One entry per distinct role in the deck.
   const deckRows = await page.getByRole('list', { name: 'Deck' }).getByRole('listitem').count();
   await expect(roles.getByRole('listitem')).toHaveCount(deckRows);
-  await page.screenshot({ path: `${EVIDENCE}/review-help-roles-open.png`, fullPage: true, animations: 'disabled' });
+  await saveEvidence(page, `${EVIDENCE}/review-help-roles-open.png`, { fullPage: true, animations: 'disabled' });
 });

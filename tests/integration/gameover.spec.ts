@@ -1,31 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { dealCountdownDone, joinAs, newPhone, saveEvidence } from '../helpers/phone';
 
 const EVIDENCE = 'production/qa/evidence/feature-10';
-
-async function newPhone(context: BrowserContext): Promise<Page> {
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 390, height: 844 });
-  return page;
-}
-
-/**
- * A2: after the deal every phone (players and host) shows the "Dealing the cards"
- * countdown (3, 2, 1; 3.5 s) over its screen. Call once the dealt screen is there
- * (it renders underneath straight away); waits until the countdown is gone.
- */
-async function dealCountdownDone(p: Page): Promise<void> {
-  await expect(p.getByRole('dialog', { name: 'Dealing the cards' })).toHaveCount(0, { timeout: 10_000 });
-}
-
-async function joinAs(context: BrowserContext, code: string, name: string): Promise<Page> {
-  const page = await newPhone(context);
-  await page.goto(`/join?code=${code}`);
-  await page.getByLabel('Your name').fill(name);
-  await page.getByRole('button', { name: 'Join the village' }).click();
-  await expect(page.getByRole('heading', { name: 'Waiting for the village' })).toBeVisible();
-  await page.getByRole('button', { name: "I'm ready" }).click();
-  return page;
-}
 
 /** Moderating host + 5 players, dealt, Sheriff skipped. The host is on the dashboard. */
 async function dealGame(context: BrowserContext): Promise<{ host: Page; code: string; phones: Record<string, Page> }> {
@@ -64,16 +40,16 @@ test('hand hosting to a player: new host sets up, old host joins as a player, ne
 
   const sheet = await endGame(host);
   await host.waitForTimeout(300);
-  await host.screenshot({ path: `${EVIDENCE}/end-game-confirm.png` });
+  await saveEvidence(host, `${EVIDENCE}/end-game-confirm.png`);
   await sheet.getByRole('button', { name: 'End game' }).click();
 
   await expect(host.getByRole('heading', { name: 'Another round?' })).toBeVisible();
   await expect(host.getByRole('radio', { name: 'Keep me' })).toBeChecked();
   await host.waitForTimeout(300);
-  await host.screenshot({ path: `${EVIDENCE}/game-over.png` });
+  await saveEvidence(host, `${EVIDENCE}/game-over.png`);
   for (const p of Object.values(phones)) await expect(p.getByText('Game over. The host is setting up the next game.')).toBeVisible();
   await phones['Chloé'].waitForTimeout(300);
-  await phones['Chloé'].screenshot({ path: `${EVIDENCE}/player-game-over.png` });
+  await saveEvidence(phones['Chloé'], `${EVIDENCE}/player-game-over.png`);
 
   await host.getByRole('radio', { name: 'Pass to Ben' }).check();
   await host.getByRole('button', { name: 'Set up next game' }).click();
@@ -83,13 +59,13 @@ test('hand hosting to a player: new host sets up, old host joins as a player, ne
   await expect(ben).toHaveURL(new RegExp(`/host\\?code=${code}$`));
   await expect(ben.getByText('You are the host')).toBeVisible();
   await ben.waitForTimeout(300);
-  await ben.screenshot({ path: `${EVIDENCE}/new-host-setup.png` });
+  await saveEvidence(ben, `${EVIDENCE}/new-host-setup.png`);
 
   // The old host has no player record: the existing redirect leads to the Name step.
   await expect(host).toHaveURL(new RegExp(`/join\\?code=${code}$`));
   await expect(host.getByLabel('Your name')).toBeVisible();
   await host.waitForTimeout(300);
-  await host.screenshot({ path: `${EVIDENCE}/old-host-joins.png` });
+  await saveEvidence(host, `${EVIDENCE}/old-host-joins.png`);
   await host.getByLabel('Your name').fill('Hosta');
   await host.getByRole('button', { name: 'Join the village' }).click();
   await expect(host.getByRole('heading', { name: 'Waiting for the village' })).toBeVisible();

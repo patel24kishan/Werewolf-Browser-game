@@ -1,4 +1,5 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { readyLobby, saveEvidence } from '../helpers/phone';
 
 /**
  * Animation A3: the dealt card's arrival. Right after the A2 deal countdown
@@ -20,52 +21,7 @@ const WINDOW_MS = 3500;
 /** The arrival's length (`.card-arrive` in globals.css). */
 const ARRIVE_MS = 600;
 
-// ---- Room helpers (as in deal-countdown.spec.ts) ----
-
-async function newPhone(context: BrowserContext): Promise<Page> {
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 390, height: 844 });
-  return page;
-}
-
-async function joinAs(context: BrowserContext, code: string, name: string): Promise<Page> {
-  const page = await newPhone(context);
-  await page.goto(`/join?code=${code}`);
-  await page.getByLabel('Your name').fill(name);
-  await page.getByRole('button', { name: 'Join the village' }).click();
-  await expect(page.getByRole('heading', { name: 'Waiting for the village' })).toBeVisible();
-  await page.getByRole('button', { name: "I'm ready" }).click();
-  return page;
-}
-
-/**
- * A 5-player room in the lobby, everyone ready, Start enabled (not dealt yet).
- * Moderating: five players join. Playing (`hostName`): the host plays and four join.
- */
-async function readyLobby(
-  context: BrowserContext,
-  hostName?: string,
-): Promise<{ host: Page; code: string; phones: Record<string, Page> }> {
-  const host = await newPhone(context);
-  await host.goto('/');
-  await host.getByRole('button', { name: 'Create session' }).click();
-  await expect(host).toHaveURL(/\/host\?code=[A-Z0-9]{4}$/);
-  const code = new URL(host.url()).searchParams.get('code')!;
-  if (hostName) {
-    await host.getByRole('radio', { name: /Playing/ }).check();
-    await host.getByLabel('Your name').fill(hostName);
-  }
-  await host.getByRole('button', { name: 'Next: choose players & cards' }).click();
-  for (let i = 0; i < 3; i++) await host.getByRole('button', { name: 'Fewer players' }).click();
-  await host.getByRole('button', { name: 'Next: review deck' }).click();
-  await host.getByRole('button', { name: 'Looks good' }).click();
-  await expect(host.getByRole('heading', { name: 'Lobby' })).toBeVisible();
-  const names = hostName ? ['Asha', 'Ben', 'Chloé', 'Dev'] : ['Asha', 'Ben', 'Chloé', 'Dev', 'Farah'];
-  const phones: Record<string, Page> = {};
-  for (const n of names) phones[n] = await joinAs(context, code, n);
-  await expect(host.getByRole('button', { name: /^Start/ })).toBeEnabled();
-  return { host, code, phones };
-}
+// ---- Room helpers (the shared ones are in tests/helpers/phone.ts) ----
 
 const start = (host: Page) => host.getByRole('button', { name: /^Start/ }).click();
 const dealDialog = (p: Page) => p.getByRole('dialog', { name: DEAL });
@@ -461,14 +417,14 @@ test('evidence: the card mid-flight and landed', async ({ context }) => {
 
   const paused = await pauseAt(asha, 300);
   expect(paused).toEqual(expect.arrayContaining(['card-arrive', 'card-arrive-shadow']));
-  await asha.screenshot({ path: `${EVIDENCE}/card-midflight.png` });
+  await saveEvidence(asha, `${EVIDENCE}/card-midflight.png`);
   // An earlier frame too, where the fall itself is visible.
   await pauseAt(asha, 120);
-  await asha.screenshot({ path: `${EVIDENCE}/card-midflight-120ms.png` });
+  await saveEvidence(asha, `${EVIDENCE}/card-midflight-120ms.png`);
 
   await resume(asha);
   await asha.waitForFunction(() =>
     (document.querySelector('.card-arrive') as HTMLElement).getAnimations({ subtree: true }).every((a) => a.playState === 'finished'),
   );
-  await asha.screenshot({ path: `${EVIDENCE}/card-landed.png` });
+  await saveEvidence(asha, `${EVIDENCE}/card-landed.png`);
 });

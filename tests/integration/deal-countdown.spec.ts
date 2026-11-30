@@ -1,4 +1,5 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { faceDown, readyLobby, saveEvidence } from '../helpers/phone';
 
 /**
  * Bugfix A2: the synced deal countdown. When the host deals, every phone (the
@@ -16,54 +17,8 @@ const REVEAL = 'Dawn: the night is revealed';
 /** 0.5 s lead-in + 3 × 1 s numbers (DEAL_COUNTDOWN). */
 const WINDOW_MS = 3500;
 
-async function newPhone(context: BrowserContext): Promise<Page> {
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 390, height: 844 });
-  return page;
-}
-
-async function joinAs(context: BrowserContext, code: string, name: string): Promise<Page> {
-  const page = await newPhone(context);
-  await page.goto(`/join?code=${code}`);
-  await page.getByLabel('Your name').fill(name);
-  await page.getByRole('button', { name: 'Join the village' }).click();
-  await expect(page.getByRole('heading', { name: 'Waiting for the village' })).toBeVisible();
-  await page.getByRole('button', { name: "I'm ready" }).click();
-  return page;
-}
-
-/**
- * A 5-player room in the lobby, everyone ready, Start enabled (not dealt yet).
- * Moderating: five players join. Playing (`hostName`): the host plays and four join.
- */
-async function readyLobby(
-  context: BrowserContext,
-  hostName?: string,
-): Promise<{ host: Page; code: string; phones: Record<string, Page> }> {
-  const host = await newPhone(context);
-  await host.goto('/');
-  await host.getByRole('button', { name: 'Create session' }).click();
-  await expect(host).toHaveURL(/\/host\?code=[A-Z0-9]{4}$/);
-  const code = new URL(host.url()).searchParams.get('code')!;
-  if (hostName) {
-    await host.getByRole('radio', { name: /Playing/ }).check();
-    await host.getByLabel('Your name').fill(hostName);
-  }
-  await host.getByRole('button', { name: 'Next: choose players & cards' }).click();
-  for (let i = 0; i < 3; i++) await host.getByRole('button', { name: 'Fewer players' }).click();
-  await host.getByRole('button', { name: 'Next: review deck' }).click();
-  await host.getByRole('button', { name: 'Looks good' }).click();
-  await expect(host.getByRole('heading', { name: 'Lobby' })).toBeVisible();
-  const names = hostName ? ['Asha', 'Ben', 'Chloé', 'Dev'] : ['Asha', 'Ben', 'Chloé', 'Dev', 'Farah'];
-  const phones: Record<string, Page> = {};
-  for (const n of names) phones[n] = await joinAs(context, code, n);
-  await expect(host.getByRole('button', { name: /^Start/ })).toBeEnabled();
-  return { host, code, phones };
-}
-
 const start = (host: Page) => host.getByRole('button', { name: /^Start/ }).click();
 const dealDialog = (p: Page) => p.getByRole('dialog', { name: DEAL });
-const faceDown = (p: Page) => p.getByRole('button', { name: 'Your card, face down. Tap to reveal.' });
 /** The card area by CSS, so it is found while the screen underneath is `inert`. */
 const cardArea = (p: Page) => p.locator('.cardscreen');
 
@@ -182,14 +137,14 @@ test('data-arrived-live is "true" after a live countdown and "false" after a rel
   // Evidence: a number on screen.
   await expect(dialog.locator('.countdown__num')).toHaveText('2', { timeout: 5000 });
   await asha.waitForTimeout(250); // past the pulse's fade-in, still well inside the 1 s of "2"
-  await asha.screenshot({ path: `${EVIDENCE}/deal-countdown-2.png` });
+  await saveEvidence(asha, `${EVIDENCE}/deal-countdown-2.png`);
 
   await expect(dialog).toHaveCount(0, { timeout: 5000 });
   await expect(cardArea(asha)).toHaveAttribute('data-arrived-live', 'true');
   await expect(asha.locator('.countdown-under').first()).not.toHaveAttribute('inert', /.*/);
   await expect(faceDown(asha)).toBeVisible();
   await asha.waitForTimeout(600);
-  await asha.screenshot({ path: `${EVIDENCE}/card-after-deal.png` });
+  await saveEvidence(asha, `${EVIDENCE}/card-after-deal.png`);
 
   // A reload well past the window: no countdown at all, straight to the card, not "live".
   await expect(dealDialog(ben)).toHaveCount(0);
