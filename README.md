@@ -60,16 +60,6 @@ Werewolf, Villager, Seer, Witch, Hunter, Cupid, Little Girl and Thief. The Sheri
 
 There's no game server. Phones stay in sync through the database, and its security rules keep each card visible only to its owner and the host. The game rules live in a plain TypeScript module with no UI code, so a Unity version can reuse them later. 663 unit tests and 61 browser tests cover the rules and whole games played across several simulated phones.
 
-## Run it locally
-
-```sh
-npm install
-cp .env.local.example .env.local   # then add your Firebase web app config
-npm run dev
-```
-
-`npm test` runs the unit tests and `npm run test:integration` runs the browser tests. Both use an in-memory backend, so they don't need a Firebase project.
-
 ## Credits
 
 Designed and developed by Kishan Kahodariya.
