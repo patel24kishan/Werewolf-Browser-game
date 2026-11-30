@@ -50,7 +50,15 @@ Werewolf, Villager, Seer, Witch, Hunter, Cupid, Little Girl and Thief. The Sheri
 
 ## How it's built
 
-It's a static web app (Next.js, React and TypeScript) on Firebase Hosting, with no game server. Phones stay in sync through Firebase's Realtime Database, and its security rules keep each card visible only to its owner and the host. The game rules live in a plain TypeScript module with no UI code, so a Unity version can reuse them later. 663 unit tests and 61 browser tests cover the rules and whole games played across several simulated phones.
+| Part | Choice |
+|---|---|
+| App | Next.js (React + TypeScript), exported as a static site |
+| Back end | Firebase Realtime Database for rooms, cards and reveals |
+| Players | Firebase Anonymous Auth: guests only, no login screen |
+| Hosting | Firebase Hosting |
+| Art | SVG cards, CSS animations for the flip and the attack |
+
+There's no game server. Phones stay in sync through the database, and its security rules keep each card visible only to its owner and the host. The game rules live in a plain TypeScript module with no UI code, so a Unity version can reuse them later. 663 unit tests and 61 browser tests cover the rules and whole games played across several simulated phones.
 
 ## Run it locally
 
