@@ -21,11 +21,14 @@ import {
   getOwn,
   hasOwn,
   isDealtRoleId,
+  isPlainObject,
+  isRoomStatus,
   isSafeId,
   isSpecialRoleId,
   maxWerewolves,
   normalizeName,
   normalizeSpecialRoles,
+  safeKeys,
   type AttackEvent,
   type CardRecord,
   type DealRecord,
@@ -58,23 +61,17 @@ import {
 } from './paths';
 import { SERVER_TIMESTAMP } from './tree';
 
-const STATUSES: readonly RoomStatus[] = ['lobby', 'dealt', 'night', 'day', 'over'];
-
 function asObject(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
+  return isPlainObject(value) ? value : null;
 }
 
 /** Own, safe-id keys of `value` in ordinal order (none for non-objects). */
 function safeOwnKeys(value: unknown): string[] {
   const obj = asObject(value);
-  return obj ? Object.keys(obj).filter(isSafeId).sort(compareOrdinal) : [];
+  return obj ? safeKeys(obj) : [];
 }
 
-function own(obj: Record<string, unknown>, key: string): unknown {
-  return hasOwn(obj, key) ? obj[key] : undefined;
-}
+const own = getOwn<unknown>;
 
 /**
  * Items of a stored list. Accepts an array, or the `{ "0": …, "1": … }` object
@@ -104,7 +101,7 @@ export function parseMeta(raw: unknown): RoomMeta | null {
   if (!obj) return null;
   const hostId = own(obj, 'hostId');
   const status = own(obj, 'status');
-  if (!isSafeId(hostId) || !(STATUSES as readonly unknown[]).includes(status)) return null;
+  if (!isSafeId(hostId) || !isRoomStatus(status)) return null;
   const hostMode = own(obj, 'hostMode');
   const sheriffOn = own(obj, 'sheriffOn');
   const createdAt = own(obj, 'createdAt');

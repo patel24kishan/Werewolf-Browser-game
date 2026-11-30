@@ -1,4 +1,5 @@
 import type { RoomState } from '@/game';
+import { safeStorage } from '@/ui/safeStorage';
 
 /** sessionStorage key of the Sheriff-step flag for room `code` (cleared with the room by `forgetRoom`, src/ui/roomStorage.ts). */
 export const sheriffStepKey = (code: string) => `sheriff-step:${code}`;
@@ -7,7 +8,7 @@ const key = sheriffStepKey;
 /** True once the host has tapped Assign or Skip for this room's current game. No roles are stored. */
 export function readStepDone(code: string): boolean {
   try {
-    return window.sessionStorage.getItem(key(code)) === '1';
+    return safeStorage('session')?.getItem(key(code)) === '1';
   } catch {
     return false;
   }
@@ -15,7 +16,7 @@ export function readStepDone(code: string): boolean {
 
 export function writeStepDone(code: string): void {
   try {
-    window.sessionStorage.setItem(key(code), '1');
+    safeStorage('session')?.setItem(key(code), '1');
   } catch {
     // Without storage the step may show again after a reload; that is acceptable.
   }
@@ -24,7 +25,7 @@ export function writeStepDone(code: string): void {
 /** Called while the room is in the lobby, so the step returns after the next deal. */
 export function clearStepDone(code: string): void {
   try {
-    window.sessionStorage.removeItem(key(code));
+    safeStorage('session')?.removeItem(key(code));
   } catch {
     // Nothing to clear.
   }

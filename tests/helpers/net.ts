@@ -116,10 +116,12 @@ export class RecordingBackend implements RoomBackend {
     return live.sort();
   }
 
-  /** Passed through only when the wrapped backend has it (it is optional on `RoomBackend`). */
-  get subscribeServerTimeOffset(): RoomBackend['subscribeServerTimeOffset'] {
-    const inner = this.inner;
-    return inner.subscribeServerTimeOffset ? (onOffset) => inner.subscribeServerTimeOffset!(onOffset) : undefined;
+  currentUserId(): Promise<string | null> {
+    return this.inner.currentUserId();
+  }
+
+  subscribeServerTimeOffset(onOffset: (offsetMs: number) => void): Unsubscribe {
+    return this.inner.subscribeServerTimeOffset(onOffset);
   }
 
   update(writes: Readonly<Record<string, unknown>>): Promise<void> {

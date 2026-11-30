@@ -29,9 +29,9 @@ export interface RoomBackend {
   /**
    * The guest id this device already has, or `null`, WITHOUT creating a guest
    * (unlike `signIn`). Lets a screen check ownership of a remembered room before
-   * anyone chose to play. Optional: a backend without it counts as `null`.
+   * anyone chose to play.
    */
-  currentUserId?(): Promise<string | null>;
+  currentUserId(): Promise<string | null>;
 
   /**
    * Atomically creates `rooms/{code}/meta` with `meta` only if it does not exist.
@@ -69,10 +69,9 @@ export interface RoomBackend {
    * number of ms to add to `Date.now()` to get the database's time (the clock
    * `SERVER_TIMESTAMP` writes), once as soon as it is known and again whenever
    * it changes (e.g. after a reconnect). Lets every phone time the reveal
-   * countdown (bugfix A1) from the same server instant. Optional: a backend
-   * without it counts as an offset of 0.
+   * countdown (bugfix A1) from the same server instant.
    */
-  subscribeServerTimeOffset?(onOffset: (offsetMs: number) => void): Unsubscribe;
+  subscribeServerTimeOffset(onOffset: (offsetMs: number) => void): Unsubscribe;
 
   /**
    * Queues `value` to be written at `path` when this client disconnects (tab

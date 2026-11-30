@@ -38,7 +38,7 @@ import { fail } from './errors';
 import { getOwn, getOwnRecord, hasOwn, isPlainObject, isSafeId, safeKeys } from './ids';
 import { isNameTaken, normalizeName } from './names';
 import { MAX_PLAYERS } from './rules';
-import { checkStartRule, countedPlayerIds, emptyNight, freshThief, freshWitch, thiefMustTake } from './state';
+import { checkStartRule, countedPlayerIds, emptyNight, freshGameFields, isRoomStatus, thiefMustTake } from './state';
 import type {
   Action,
   ActionContext,
@@ -131,8 +131,6 @@ export function parseAction(raw: unknown): { ok: true; action: Action } | Failur
   return { ok: true, action: raw as unknown as Action };
 }
 
-const STATUSES: readonly RoomStatus[] = ['lobby', 'dealt', 'night', 'day', 'over'];
-
 /** Shallow structural check of a state read from storage or the network. */
 function isRoomStateShape(state: unknown): state is RoomState {
   if (!isPlainObject(state)) return false;
@@ -141,7 +139,7 @@ function isRoomStateShape(state: unknown): state is RoomState {
     isPlainObject(meta) &&
     isSafeId(meta.hostId) &&
     isHostMode(meta.hostMode) &&
-    (STATUSES as readonly unknown[]).includes(meta.status) &&
+    isRoomStatus(meta.status) &&
     typeof meta.sheriffOn === 'boolean' &&
     isPlainObject(deck) &&
     typeof deck.playerCount === 'number' &&
@@ -331,14 +329,9 @@ const HANDLERS: HandlerMap = {
       ...state,
       meta: { ...state.meta, status: 'dealt' },
       players: mapRecord(state.players, (p) => ({ ...p, alive: true })),
+      ...freshGameFields(),
       cards,
       spares: dealt.spares,
-      sheriff: null,
-      night: emptyNight(),
-      events: {},
-      witch: freshWitch(),
-      thief: freshThief(),
-      reveal: null,
       // A2: the shared record every phone counts down from before its card arrives (a time only).
       deal: { at },
     });
@@ -468,15 +461,7 @@ const HANDLERS: HandlerMap = {
       ...state,
       meta: { ...state.meta, hostId: newHostId, status: 'lobby' },
       players: mapRecord(state.players, (p) => ({ ...p, ready: false, alive: true })),
-      cards: {},
-      spares: [],
-      sheriff: null,
-      night: emptyNight(),
-      events: {},
-      witch: freshWitch(),
-      thief: freshThief(),
-      reveal: null,
-      deal: null,
+      ...freshGameFields(),
     });
   },
 };

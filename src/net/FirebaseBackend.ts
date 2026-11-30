@@ -45,7 +45,8 @@ import {
 import { isSafeId } from '@/game';
 import { BackendError } from './errors';
 import type { DisconnectHandle, RoomBackend, Unsubscribe } from './RoomBackend';
-import { ROOM_CODE_PATTERN } from './roomCode';
+import { sectionPath } from './paths';
+import { isRoomCode } from './roomCode';
 import { VISITS_PATH, parseVisitCount, type VisitCounter } from './stats';
 import { isObjectNode, isServerTimestamp, normalizeWrites, parsePath, sanitizeValue, type JsonValue } from './tree';
 
@@ -185,7 +186,7 @@ export class FirebaseBackend implements RoomBackend, VisitCounter {
    * `true` only when the transaction committed and the stored meta has our hostId.
    */
   async claimRoom(code: string, meta: Readonly<Record<string, unknown>>): Promise<boolean> {
-    if (typeof code !== 'string' || !ROOM_CODE_PATTERN.test(code)) {
+    if (!isRoomCode(code)) {
       throw new BackendError('invalid-code', 'Room codes must match ROOM_CODE_PATTERN.');
     }
     const value = sanitizeValue(meta);
@@ -194,7 +195,7 @@ export class FirebaseBackend implements RoomBackend, VisitCounter {
     if (!isSafeId(hostId)) throw new BackendError('invalid-value', 'Room meta needs a safe hostId.');
     const plain = toPlain(value);
     const { db } = this.init();
-    const metaRef = ref(db, `rooms/${code}/meta`);
+    const metaRef = ref(db, sectionPath(code, 'meta'));
     const takenBySomeoneElse = async (): Promise<boolean> => {
       const existing: unknown = (await get(metaRef)).val();
       return isObjectNode(existing) && existing.hostId !== hostId;

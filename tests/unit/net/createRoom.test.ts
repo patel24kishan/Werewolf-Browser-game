@@ -10,6 +10,7 @@ function scriptedBackend(answers: boolean[]) {
   const updates: Array<Record<string, unknown>> = [];
   const backend: RoomBackend = {
     signIn: async () => 'host',
+    currentUserId: async () => 'host',
     claimRoom: async (code, meta) => {
       claims.push({ code, meta: { ...meta } });
       return answers[claims.length - 1] ?? false;
@@ -19,6 +20,7 @@ function scriptedBackend(answers: boolean[]) {
     update: async (writes) => void updates.push({ ...writes }),
     remove: async () => undefined,
     onDisconnect: async () => ({ cancel: async () => undefined }),
+    subscribeServerTimeOffset: () => () => undefined,
   };
   return { backend, claims, updates };
 }

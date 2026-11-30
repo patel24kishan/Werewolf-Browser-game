@@ -5,6 +5,7 @@
  * Only the victim's own event ever reaches these functions.
  */
 import { useEffect } from 'react';
+import { safeStorage } from '@/ui/safeStorage';
 
 /** Android vibration pattern: buzz, pause, long buzz. */
 export const ATTACK_VIBRATION: readonly number[] = [200, 100, 300];
@@ -81,14 +82,19 @@ export function triggerAttackFeedback(): boolean {
   return false;
 }
 
+/** Start of every attack-seen key for room `code` (cleared with the room by `forgetRoom`, src/ui/roomStorage.ts). */
+export function seenKeyPrefix(code: string): string {
+  return `ww-attack-seen:${code}:`;
+}
+
 /** sessionStorage key for the last attack this player has seen (room code + player id only). */
 export function seenKey(code: string, playerId: string): string {
-  return `ww-attack-seen:${code}:${playerId}`;
+  return `${seenKeyPrefix(code)}${playerId}`;
 }
 
 export function readSeen(code: string, playerId: string): number | null {
   try {
-    const raw = sessionStorage.getItem(seenKey(code, playerId));
+    const raw = safeStorage('session')?.getItem(seenKey(code, playerId)) ?? null;
     const value = raw === null ? NaN : Number(raw);
     return Number.isFinite(value) ? value : null;
   } catch {
@@ -98,7 +104,7 @@ export function readSeen(code: string, playerId: string): number | null {
 
 export function writeSeen(code: string, playerId: string, killedAt: number): void {
   try {
-    sessionStorage.setItem(seenKey(code, playerId), String(killedAt));
+    safeStorage('session')?.setItem(seenKey(code, playerId), String(killedAt));
   } catch {
     // Storage blocked: the animation may replay after a reload; nothing else breaks.
   }

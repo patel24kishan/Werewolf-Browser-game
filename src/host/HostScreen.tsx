@@ -8,7 +8,7 @@ import { DealCountdown } from '@/play/DealCountdown';
 import { PlayerView } from '@/play/PlayerView';
 import { RevealCountdown } from '@/play/RevealCountdown';
 import { thiefTurnFor } from '@/play/ThiefTurn';
-import { Button, PageShell } from '@/ui/components';
+import { MessageScreen } from '@/ui/components';
 import { saveLastHostRoom } from '@/ui/lastHostRoom';
 import { useRoom } from '@/ui/useRoom';
 import { EndGameSheet } from './gameover/EndGameSheet';
@@ -23,17 +23,6 @@ import { RolesStep } from './steps/RolesStep';
 import { SessionStep } from './steps/SessionStep';
 
 type Step = 'session' | 'roles' | 'review' | 'lobby';
-
-function Message({ title, body, onStart }: { title: string; body?: string; onStart: () => void }) {
-  return (
-    <PageShell footer={<Button onClick={onStart}>Back to start</Button>}>
-      <div className="heading-block heading-block--spaced" role="status">
-        <h1 className="title">{title}</h1>
-        {body ? <p className="lede">{body}</p> : null}
-      </div>
-    </PageShell>
-  );
-}
 
 /** `/host?code=XXXX`: the host's view, switching on the room's status. */
 export function HostScreen() {
@@ -85,17 +74,17 @@ export function HostScreen() {
 
   const toStart = () => router.push('/');
 
-  if (code === null) return <Message title="That's not a game code" onStart={toStart} />;
-  if (error) return <Message title="Can't connect" body={error} onStart={toStart} />;
-  if (!room || !view || !view.loaded) return <Message title="Connecting…" onStart={toStart} />;
-  if (!state) return <Message title="That game is gone" body={`There is no game with code ${code} any more.`} onStart={toStart} />;
-  if (notHost) return <Message title="Opening your game…" onStart={toStart} />;
+  if (code === null) return <MessageScreen title="That's not a game code" onStart={toStart} />;
+  if (error) return <MessageScreen title="Can't connect" body={error} onStart={toStart} />;
+  if (!room || !view || !view.loaded) return <MessageScreen title="Connecting…" onStart={toStart} />;
+  if (!state) return <MessageScreen title="That game is gone" body={`There is no game with code ${code} any more.`} onStart={toStart} />;
+  if (notHost) return <MessageScreen title="Opening your game…" onStart={toStart} />;
 
   if (state.meta.status === 'over') return <GameOverHost room={room} state={state} onEnded={toStart} />;
   if (state.meta.status !== 'lobby' && state.meta.hostMode === 'playing') {
     const myCard = Object.hasOwn(state.cards, view.myId) ? state.cards[view.myId] : undefined;
     const me = Object.hasOwn(state.players, view.myId) ? state.players[view.myId] : undefined;
-    if (!myCard || !me) return <Message title="You're not in this round" body="Add yourself as a player next game." onStart={toStart} />;
+    if (!myCard || !me) return <MessageScreen title="You're not in this round" body="Add yourself as a player next game." onStart={toStart} />;
     const killedAt = Object.hasOwn(state.events, view.myId) ? state.events[view.myId].killedAt : undefined;
     // A2: a playing host is a player, so it sees the deal countdown like everyone (over the Sheriff step too).
     return (

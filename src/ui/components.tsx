@@ -78,6 +78,18 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   code?: boolean;
 }
 
+/** A full-page status message (room not found, session ended…) with a Back to start button. */
+export function MessageScreen({ title, body, onStart }: { title: string; body?: string; onStart: () => void }) {
+  return (
+    <PageShell footer={<Button onClick={onStart}>Back to start</Button>}>
+      <div className="heading-block heading-block--spaced" role="status">
+        <h1 className="title">{title}</h1>
+        {body ? <p className="lede">{body}</p> : null}
+      </div>
+    </PageShell>
+  );
+}
+
 /** Label above the input, helper text and an error linked with `aria-describedby`. */
 export function TextField({ label, helper, error, code = false, ...input }: TextFieldProps) {
   const id = useId();

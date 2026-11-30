@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newRoomState, type RoomState } from '@/game';
 import { readStepDone, sheriffStepKey, writeStepDone } from '@/host/sheriff/sheriffStep';
 import { MemoryBackend, createRoom, type Room } from '@/net';
+import { readSeen, writeSeen } from '@/play/attackEffects';
 import { PER_ROOM_KEYS, forgetRoom } from '@/ui/roomStorage';
 
 let db: MemoryBackend;
@@ -42,6 +43,16 @@ describe('forgetRoom', () => {
     expect(readStepDone('K7QX')).toBe(false);
     expect(window.sessionStorage.getItem(sheriffStepKey('K7QX'))).toBeNull();
     expect(readStepDone('ABCD')).toBe(true);
+  });
+
+  it("clears that room's attack-seen markers for every player and leaves other rooms' alone", () => {
+    writeSeen('K7QX', 'p1', 111);
+    writeSeen('K7QX', 'p2', 222);
+    writeSeen('ABCD', 'p1', 333);
+    forgetRoom('K7QX');
+    expect(readSeen('K7QX', 'p1')).toBeNull();
+    expect(readSeen('K7QX', 'p2')).toBeNull();
+    expect(readSeen('ABCD', 'p1')).toBe(333);
   });
 
   it('registers the Sheriff-step flag as per-room device storage', () => {

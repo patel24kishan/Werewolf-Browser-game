@@ -13,14 +13,18 @@ export {
   checkStartRule,
   countedPlayerIds,
   emptyNight,
+  freshGameFields,
   freshThief,
   freshWitch,
+  isRoomStatus,
   isThiefTurnOpen,
   newRoomState,
   thiefMustTake,
+  ROOM_STATUSES,
+  type GameFields,
 } from './state';
 export { normalizeName } from './names';
-export { compareOrdinal, getOwn, hasOwn, isSafeId } from './ids';
+export { compareOrdinal, getOwn, hasOwn, isPlainObject, isSafeId, safeKeys } from './ids';
 export {
   DEALT_ROLE_IDS,
   DEFAULT_PLAYER_COUNT,

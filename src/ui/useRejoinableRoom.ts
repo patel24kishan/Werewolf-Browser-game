@@ -22,7 +22,7 @@ export function useRejoinableRoom(): string | null {
     void (async () => {
       try {
         const backend = getBackend();
-        const uid = (await backend.currentUserId?.()) ?? null;
+        const uid = await backend.currentUserId();
         if (uid === null) return; // no guest on this device: cannot be the host (keep the key; may be transient)
         const hostId = await backend.read(metaFieldPath(saved, 'hostId'));
         if (cancelled) return;

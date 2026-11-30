@@ -22,7 +22,7 @@
  */
 import { MAX_PLAYERS, isSafeId } from '@/game';
 import { BackendError } from './errors';
-import { ROOM_CODE_PATTERN } from './roomCode';
+import { isRoomCode } from './roomCode';
 
 /** Top-level sections of a room. */
 export const ROOM_SECTIONS = ['meta', 'deck', 'players', 'cards', 'spares', 'sheriff', 'night', 'events', 'witch', 'thief', 'reveal', 'deal'] as const;
@@ -97,7 +97,7 @@ export function playerLastSeenPath(code: string, id: string): string {
 }
 
 function checkCode(code: string): void {
-  if (typeof code !== 'string' || !ROOM_CODE_PATTERN.test(code)) {
+  if (!isRoomCode(code)) {
     throw new BackendError('invalid-code', `"${String(code)}" is not a valid room code.`);
   }
 }

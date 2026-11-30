@@ -5,6 +5,7 @@
  * blocked site data) the visit is not counted, but the total is still shown.
  */
 import type { VisitCounter } from '@/net/stats';
+import { safeStorage } from '@/ui/safeStorage';
 
 /** localStorage key holding the local day (YYYY-MM-DD) this browser last counted a visit. */
 export const VISIT_DAY_KEY = 'ww-visit-day';
@@ -29,11 +30,7 @@ export function shouldCountVisit(today: string, storedDay: string | null): boole
 
 /** `window.localStorage`, or `null` when it is missing or throws on access. */
 export function browserStorage(): DayStorage | null {
-  try {
-    return typeof window !== 'undefined' && window.localStorage ? window.localStorage : null;
-  } catch {
-    return null;
-  }
+  return safeStorage('local');
 }
 
 /**

@@ -58,7 +58,8 @@
 import { isSafeId } from '@/game';
 import { BackendError } from './errors';
 import type { DisconnectHandle, RoomBackend, Unsubscribe } from './RoomBackend';
-import { ROOM_CODE_PATTERN } from './roomCode';
+import { sectionPath } from './paths';
+import { isRoomCode } from './roomCode';
 import { VISITS_PATH, parseVisitCount, type VisitCounter } from './stats';
 import {
   EMPTY_ROOT,
@@ -490,12 +491,12 @@ export class MemoryBackend implements RoomBackend, VisitCounter {
 
   /** Atomic create-if-absent of `rooms/{code}/meta`, decided by the leader. */
   async claimRoom(code: string, meta: Readonly<Record<string, unknown>>): Promise<boolean> {
-    if (typeof code !== 'string' || !ROOM_CODE_PATTERN.test(code)) {
+    if (!isRoomCode(code)) {
       throw new BackendError('invalid-code', 'Room codes must match ROOM_CODE_PATTERN.');
     }
     const value = sanitizeValue(meta);
     if (!isObjectNode(value)) throw new BackendError('invalid-value', 'Room meta must be a non-empty object.');
-    return this.submit({ kind: 'claim', path: `rooms/${code}/meta`, value });
+    return this.submit({ kind: 'claim', path: sectionPath(code, 'meta'), value });
   }
 
   /** Reads the value at `path` once this replica is ready. */

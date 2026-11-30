@@ -163,21 +163,23 @@ describe('room service and the reveal record', () => {
     expect(await players[0].room.dispatch({ type: 'reveal' })).toMatchObject({ ok: false, error: { code: 'not-host' } });
   });
 
-  it("exposes the backend's server clock offset in the view (0 when it has none)", async () => {
+  it("exposes the backend's server clock offset in the view (0 until one is reported)", async () => {
     await createRoom(db, HOST, { now: () => NOW, newCode: () => CODE });
     const skewed = new MemoryBackend({ createChannel: () => null, newId: idGen('sk'), storage: null, serverTimeOffsetMs: -2500 });
     const { room } = open('p1', skewed);
     expect(room.getView().serverTimeOffset).toBe(-2500);
     skewed.close();
-    // A backend without the optional method.
+    // A backend that never reports an offset.
     const plain: RoomBackend = {
       signIn: () => db.signIn(),
+      currentUserId: () => db.currentUserId(),
       claimRoom: (code, meta) => db.claimRoom(code, meta),
       read: (path) => db.read(path),
       subscribe: (path, onValue, onError) => db.subscribe(path, onValue, onError),
       update: (writes) => db.update(writes),
       remove: (path) => db.remove(path),
       onDisconnect: (path, value) => db.onDisconnect(path, value),
+      subscribeServerTimeOffset: () => () => undefined,
     };
     const without = openRoom(plain, CODE, 'p2', { presence: false });
     rooms.push(without);

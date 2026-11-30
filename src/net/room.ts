@@ -60,9 +60,10 @@ import {
 } from '@/game';
 import { buildRoomState, diffRoomState, parseCard, parseHostOnline, parseMeta, parseThief, type RawRoom } from './roomData';
 import type { DisconnectHandle, RoomBackend, Unsubscribe } from './RoomBackend';
-import { ROOM_CODE_PATTERN } from './roomCode';
+import { isRoomCode } from './roomCode';
 import {
   PLAYER_ACTIVITY_FIELD,
+  ROOM_SECTIONS,
   isWithin,
   metaHostOnlinePath,
   metaLastActivePath,
@@ -72,6 +73,7 @@ import {
   roomRoot,
   sectionPath,
   thiefFieldPath,
+  type RoomSection,
 } from './paths';
 import { SERVER_TIMESTAMP } from './tree';
 
@@ -163,23 +165,11 @@ export function cryptoRng(): number {
   return (words[0] * 2 ** 21 + (words[1] >>> 11)) / 2 ** 53;
 }
 
-type SourceKey =
-  | 'meta'
-  | 'deck'
-  | 'players'
-  | 'sheriff'
-  | 'cards'
-  | 'spares'
-  | 'night'
-  | 'events'
-  | 'witch'
-  | 'thief'
-  | 'reveal'
-  | 'deal'
-  | 'myCard'
-  | 'myEvent'
-  | 'myThief'
-  | 'mySpares';
+/** A listened-to value: a whole section (the host), or one of a player's own entries. */
+type SourceKey = RoomSection | 'myCard' | 'myEvent' | 'myThief' | 'mySpares';
+
+/** Sections every member of the room reads whole. The host reads every section in `ROOM_SECTIONS`. */
+const SHARED_SECTIONS: readonly RoomSection[] = ['meta', 'deck', 'players', 'sheriff', 'reveal', 'deal'];
 
 /** A player's Thief-turn sources (B3): added and dropped during the game, so they never hold back `loaded`. */
 const OPTIONAL_SOURCES: ReadonlySet<SourceKey> = new Set<SourceKey>(['myThief', 'mySpares']);
@@ -195,7 +185,7 @@ function fail(code: RoomErrorCode, message: string): DispatchResult {
  *   `myId` is not a safe id.
  */
 export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opts: OpenRoomOptions = {}): Room {
-  if (typeof code !== 'string' || !ROOM_CODE_PATTERN.test(code)) throw new Error(`"${String(code)}" is not a valid room code.`);
+  if (!isRoomCode(code)) throw new Error(`"${String(code)}" is not a valid room code.`);
   if (!isSafeId(myId)) throw new Error('myId must be a safe id.');
   const rng = opts.rng ?? cryptoRng;
   const now = opts.now ?? Date.now;
@@ -231,21 +221,9 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
   let ending = false;
 
   function wantedSources(host: boolean): Map<SourceKey, string> {
-    const m = new Map<SourceKey, string>([
-      ['meta', sectionPath(code, 'meta')],
-      ['deck', sectionPath(code, 'deck')],
-      ['players', sectionPath(code, 'players')],
-      ['sheriff', sectionPath(code, 'sheriff')],
-      ['reveal', sectionPath(code, 'reveal')],
-      ['deal', sectionPath(code, 'deal')],
-    ]);
+    const m = new Map<SourceKey, string>(SHARED_SECTIONS.map((section) => [section, sectionPath(code, section)]));
     if (host) {
-      m.set('cards', sectionPath(code, 'cards'));
-      m.set('spares', sectionPath(code, 'spares'));
-      m.set('night', sectionPath(code, 'night'));
-      m.set('events', sectionPath(code, 'events'));
-      m.set('witch', sectionPath(code, 'witch'));
-      m.set('thief', sectionPath(code, 'thief'));
+      for (const section of ROOM_SECTIONS) if (!m.has(section)) m.set(section, sectionPath(code, section));
     } else {
       m.set('myCard', playerEntryPath(code, 'cards', myId));
       m.set('myEvent', playerEntryPath(code, 'events', myId));
@@ -320,32 +298,15 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
   function rebuildState(): RoomState | null {
     const cards = raw.get('myCard');
     const event = raw.get('myEvent');
+    const sections = (list: readonly RoomSection[]): RawRoom => Object.fromEntries(list.map((section) => [section, raw.get(section)]));
     const input: RawRoom = isHost
-      ? {
-          meta: raw.get('meta'),
-          deck: raw.get('deck'),
-          players: raw.get('players'),
-          cards: raw.get('cards'),
-          spares: raw.get('spares'),
-          sheriff: raw.get('sheriff'),
-          night: raw.get('night'),
-          events: raw.get('events'),
-          witch: raw.get('witch'),
-          thief: raw.get('thief'),
-          reveal: raw.get('reveal'),
-          deal: raw.get('deal'),
-        }
+      ? sections(ROOM_SECTIONS)
       : {
-          meta: raw.get('meta'),
-          deck: raw.get('deck'),
-          players: raw.get('players'),
+          ...sections(SHARED_SECTIONS),
           cards: cards == null ? null : { [myId]: cards },
-          sheriff: raw.get('sheriff'),
           events: event == null ? null : { [myId]: event },
           spares: raw.get('mySpares'),
           thief: raw.get('myThief'),
-          reveal: raw.get('reveal'),
-          deal: raw.get('deal'),
         };
     return buildRoomState(input);
   }
@@ -565,14 +526,13 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
 
   syncListeners();
 
-  // A1: the server clock estimate. Optional on the backend; a failure leaves it at 0.
+  // A1: the server clock estimate. A failure leaves it at 0.
   try {
-    stopOffset =
-      backend.subscribeServerTimeOffset?.((offsetMs) => {
-        if (closed || typeof offsetMs !== 'number' || !Number.isFinite(offsetMs) || offsetMs === serverTimeOffset) return;
-        serverTimeOffset = offsetMs;
-        refresh();
-      }) ?? null;
+    stopOffset = backend.subscribeServerTimeOffset((offsetMs) => {
+      if (closed || typeof offsetMs !== 'number' || !Number.isFinite(offsetMs) || offsetMs === serverTimeOffset) return;
+      serverTimeOffset = offsetMs;
+      refresh();
+    });
   } catch {
     stopOffset = null;
   }

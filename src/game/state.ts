@@ -5,7 +5,15 @@
 import { fail } from './errors';
 import { compareOrdinal, getOwnRecord, hasOwn, isSafeId, safeKeys } from './ids';
 import { DEFAULT_PLAYER_COUNT, DEFAULT_SHERIFF_ON, suggestedWerewolves } from './rules';
-import type { DealtRoleId, NightState, PlayerId, RoomState, StartCheck, StateResult, ThiefState, WitchState } from './types';
+import type { DealtRoleId, NightState, PlayerId, RoomState, RoomStatus, StartCheck, StateResult, ThiefState, WitchState } from './types';
+
+/** Every room status, in game order. */
+export const ROOM_STATUSES: readonly RoomStatus[] = ['lobby', 'dealt', 'night', 'day', 'over'];
+
+/** True when `value` is one of `ROOM_STATUSES`. */
+export function isRoomStatus(value: unknown): value is RoomStatus {
+  return (ROOM_STATUSES as readonly unknown[]).includes(value);
+}
 
 /** A fresh, unlocked night with no kills. */
 export function emptyNight(): NightState {
@@ -39,6 +47,24 @@ export function thiefMustTake(spares: readonly DealtRoleId[]): boolean {
   return spares.length === 2 && spares[0] === 'werewolf' && spares[1] === 'werewolf';
 }
 
+/** The sections one game uses, all empty: what a new room starts with, and what `deal` and `chooseNextHost` reset. */
+export type GameFields = Pick<RoomState, 'cards' | 'spares' | 'sheriff' | 'night' | 'events' | 'witch' | 'thief' | 'reveal' | 'deal'>;
+
+/** A fresh set of `GameFields`: no cards, spares, Sheriff, kills, events, potions used, Thief turn, reveal or deal. */
+export function freshGameFields(): GameFields {
+  return {
+    cards: {},
+    spares: [],
+    sheriff: null,
+    night: emptyNight(),
+    events: {},
+    witch: freshWitch(),
+    thief: freshThief(),
+    reveal: null,
+    deal: null,
+  };
+}
+
 /**
  * The state of a newly created room: status `lobby`, host moderating, the
  * default Sheriff switch and player count from `data/rules.json`, the suggested
@@ -56,15 +82,7 @@ export function newRoomState(hostId: PlayerId, createdAt: number): StateResult {
       meta: { hostId, hostMode: 'moderating', status: 'lobby', sheriffOn: DEFAULT_SHERIFF_ON, createdAt },
       deck: { playerCount: DEFAULT_PLAYER_COUNT, specialRoles: [], werewolves: suggestedWerewolves(DEFAULT_PLAYER_COUNT) },
       players: {},
-      cards: {},
-      spares: [],
-      sheriff: null,
-      night: emptyNight(),
-      events: {},
-      witch: freshWitch(),
-      thief: freshThief(),
-      reveal: null,
-      deal: null,
+      ...freshGameFields(),
     },
   };
 }

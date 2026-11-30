@@ -5,21 +5,16 @@
  * and `meta.hostId` is this device's guest id), never by this value.
  */
 import { isRoomCode } from '@/net';
+import { safeStorage } from './safeStorage';
 
 /** localStorage key holding the last hosted room code. Registered in `ROOM_CODE_KEYS`. */
 export const LAST_HOST_ROOM_KEY = 'ww-last-host-room';
 
-function store(): Storage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
+const store = () => safeStorage('local');
 
 /** Remembers `code` as this phone's last hosted room. Ignores an invalid code; never throws. */
 export function saveLastHostRoom(code: string | null | undefined): void {
-  if (typeof code !== 'string' || !isRoomCode(code)) return;
+  if (!isRoomCode(code)) return;
   try {
     store()?.setItem(LAST_HOST_ROOM_KEY, code);
   } catch {
