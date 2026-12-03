@@ -1780,6 +1780,26 @@ a:hover {
 .dead[data-playing='true'] .dead-card__claws path:nth-child(4) {
   animation-delay: 0.24s;
 }
+/* #7: a voted-out phone goes black with one line, then the black fades away to show the card. */
+.vote-blackout {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  padding: 24px;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  animation: ww-blackout 2.6s ease-in 1 forwards;
+}
+.vote-blackout__text {
+  color: var(--text);
+}
+@keyframes ww-blackout {
+  0%, 77% { opacity: 1; }
+  100% { opacity: 0; }
+}
 /* One pulse (two for the stronger iPhone flash): never more than 3 flashes a second. */
 @keyframes ww-flash {
   0%, 100% { opacity: 0; }
@@ -1807,6 +1827,7 @@ a:hover {
 }
 @media (prefers-reduced-motion: reduce) {
   .attack-flash,
+  .vote-blackout,
   .dead[data-playing] .dead-card,
   .dead[data-playing] .dead-card__claws path {
     animation: none !important;

@@ -48,7 +48,7 @@ describe('buildRoomState (untrusted data)', () => {
       spares: { 0: 'villager', 1: 'king', 2: 'villager' },
       sheriff: 'a/b',
       night: { killed: { p1: true, p2: 'true', constructor: true }, locked: 1 },
-      events: { p1: { killedAt: 5 }, p2: { killedAt: 'soon' } },
+      events: { p1: { killedAt: 5, cause: 'night' }, p2: { killedAt: 'soon' }, p3: { killedAt: 7, cause: 'vote' } },
       witch: { healUsed: 'true', poisonUsed: true, extra: 1 },
       thief: { open: 'true', done: 'true', by: 'a/b', extra: 1 },
     });
@@ -60,7 +60,7 @@ describe('buildRoomState (untrusted data)', () => {
       spares: ['villager', 'villager'],
       sheriff: null,
       night: { killed: { p1: true }, locked: false },
-      events: { p1: { killedAt: 5 } },
+      events: { p1: { killedAt: 5 }, p3: { killedAt: 7, cause: 'vote' } },
       witch: { healUsed: false, poisonUsed: true },
       thief: { open: false, done: false, by: null },
       reveal: null,
@@ -181,6 +181,18 @@ describe('diffRoomState', () => {
     const ended = must(open, { type: 'endGame', actorId: HOST });
     const next = must(ended, { type: 'chooseNextHost', actorId: HOST, newHostId: HOST });
     expect(diffRoomState(CODE, ended, next)['rooms/K7QX/thief/open']).toBeNull();
+  });
+
+  it('writes a day vote as one update: alive and the event, marked as a vote (#7)', () => {
+    let s = must(lobby(5), { type: 'deal', actorId: HOST });
+    s = must(s, { type: 'startNight', actorId: HOST });
+    s = must(s, { type: 'confirmKills', actorId: HOST });
+    s = must(s, { type: 'reveal', actorId: HOST });
+    const after = must(s, { type: 'voteOut', actorId: HOST, playerId: 'p3' });
+    expect(diffRoomState(CODE, s, after)).toEqual({
+      'rooms/K7QX/players/p3/alive': false,
+      'rooms/K7QX/events/p3': { killedAt: 1234, cause: 'vote' },
+    });
   });
 
   it('writes only the changed field of a player, and nulls for removals', () => {

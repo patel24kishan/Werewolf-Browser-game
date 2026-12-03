@@ -260,7 +260,8 @@ export function Guide({ onClose }: GuideProps) {
               <li>Tap your card to flip it. It flips back by itself after 3 seconds, or tap again to hide it sooner.</li>
               <li>If the Sheriff is on, the table elects one out loud and the host gives them the title.</li>
               <li>The host narrates the night out loud, then marks the werewolves&apos; victim and taps Confirm.</li>
-              <li>At dawn the host taps Reveal. Every phone counts down and shows who died, and each victim&apos;s phone shakes.</li>
+              <li>At dawn the host taps Reveal. Every phone counts down, then each victim&apos;s phone shakes and shows their card marked dead.</li>
+              <li>In the day the table votes out loud. The host taps Voted out on that player and confirms: their phone goes black, then shows their card.</li>
               <li>When a side wins, Game over appears on every phone and the host can hand over to a new game.</li>
             </ol>
           </section>

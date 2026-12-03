@@ -230,11 +230,17 @@ export function parseThief(raw: unknown): ThiefState {
   return { open: own(obj, 'open') === true, done: own(obj, 'done') === true, by: isSafeId(by) ? by : null };
 }
 
-/** One `events/{id}`, or null unless it has a finite `killedAt`. */
+/** One `events/{id}`, or null unless it has a finite `killedAt`. `cause` is kept only when exactly `'vote'` (#7). */
 export function parseEvent(raw: unknown): AttackEvent | null {
   const obj = asObject(raw);
   const killedAt = obj ? own(obj, 'killedAt') : undefined;
-  return typeof killedAt === 'number' && Number.isFinite(killedAt) ? { killedAt } : null;
+  if (typeof killedAt !== 'number' || !Number.isFinite(killedAt)) return null;
+  return own(obj!, 'cause') === 'vote' ? { killedAt, cause: 'vote' } : { killedAt };
+}
+
+/** One `events/{id}` as stored: `{ killedAt }`, plus `cause: 'vote'` for a day vote (#7). */
+export function encodeEvent(event: AttackEvent): Record<string, unknown> {
+  return event.cause === 'vote' ? { killedAt: event.killedAt, cause: 'vote' } : { killedAt: event.killedAt };
 }
 
 /** `events`: entries with a safe id and a valid event. */
@@ -461,7 +467,7 @@ export function diffRoomState(code: string, before: RoomState, after: RoomState)
   for (const id of unionKeys(before.events, after.events)) {
     const a = getOwn(before.events, id);
     const b = getOwn(after.events, id);
-    if (a?.killedAt !== b?.killedAt) writes[playerEntryPath(code, 'events', id)] = b ? { killedAt: b.killedAt } : null;
+    if (a?.killedAt !== b?.killedAt || a?.cause !== b?.cause) writes[playerEntryPath(code, 'events', id)] = b ? encodeEvent(b) : null;
   }
 
   if (before.witch.healUsed !== after.witch.healUsed || before.witch.poisonUsed !== after.witch.poisonUsed) {

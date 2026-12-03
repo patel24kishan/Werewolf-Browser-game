@@ -106,6 +106,8 @@ export function HostGame({ room, state, onOpenSheriff }: { room: Room; state: Ro
         thief={dashThief(state)}
         thiefBusy={pending.has('openThiefTurn')}
         onOpenThief={() => void run({ type: 'openThiefTurn' }, "Couldn't open the Thief's turn. Try again.")}
+        onVoteOut={(playerId) => void run({ type: 'voteOut', playerId }, "Couldn't vote them out. Try again.")}
+        voteBusy={pending.has('voteOut')}
       />
       {ending ? (
         <EndGameSheet

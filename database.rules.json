@@ -119,6 +119,9 @@
             "killedAt": {
               ".validate": "newData.isNumber()"
             },
+            "cause": {
+              ".validate": "newData.val() === 'vote'"
+            },
             "$other": {
               ".validate": false
             }

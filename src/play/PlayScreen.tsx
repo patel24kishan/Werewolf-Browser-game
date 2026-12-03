@@ -87,6 +87,7 @@ export function PlayScreen() {
               playerId={view.myId}
               alive={me.alive}
               killedAt={event?.killedAt}
+              votedOut={event?.cause === 'vote'}
               isSheriff={state.sheriff === view.myId}
               notice={state.meta.status === 'over' ? 'Game over. The host is setting up the next game.' : undefined}
               thiefTurn={thiefTurnFor(state, view.myId, room)}

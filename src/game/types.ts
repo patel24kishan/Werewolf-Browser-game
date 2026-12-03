@@ -155,6 +155,12 @@ export type ThiefPick = 0 | 1;
 /** `/rooms/{code}/events/{id}`: the victim's phone listens here. */
 export interface AttackEvent {
   readonly killedAt: number;
+  /**
+   * `'vote'` when the village voted this player out in the day (playtest #7):
+   * the phone shows "You were voted out", not the wolves' attack. Absent for a
+   * night kill.
+   */
+  readonly cause?: 'vote';
 }
 
 /**
@@ -375,6 +381,16 @@ export interface ToggleKilledAction extends ActionBase {
   readonly type: 'toggleKilled';
   readonly playerId: PlayerId;
 }
+/**
+ * Host records the day's vote (playtest #7): the village voted `playerId` out,
+ * out loud at the table. Day only, a living dealt player. The player dies at
+ * once and only their phone is told (no countdown on the others). The host may
+ * send it again the same day (the Hunter's shot, a lover's death).
+ */
+export interface VoteOutAction extends ActionBase {
+  readonly type: 'voteOut';
+  readonly playerId: PlayerId;
+}
 /** Host locks in the night's kills (the Confirm screen). */
 export interface ConfirmKillsAction extends ActionBase { readonly type: 'confirmKills' }
 /** Host unlocks the night again (Undo on the Confirm screen). */
@@ -424,6 +440,7 @@ export type Action =
   | SkipSheriffAction
   | StartNightAction
   | ToggleKilledAction
+  | VoteOutAction
   | ConfirmKillsAction
   | UndoConfirmAction
   | RevealAction

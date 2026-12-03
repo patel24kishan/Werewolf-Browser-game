@@ -13,7 +13,7 @@
  * rooms/{code}/spares          host writes; host reads, and the Thief during its first-night turn once the host opens it (B3, #6)
  * rooms/{code}/sheriff         host writes; everyone reads
  * rooms/{code}/night           host only (orchestrator decision: never readable by players)
- * rooms/{code}/events/{id}     that player reads; host writes
+ * rooms/{code}/events/{id}     { killedAt, cause? }: that player reads; host writes (cause 'vote' = voted out in the day, #7)
  * rooms/{code}/witch           host only ({ healUsed, poisonUsed }: the potion tracker)
  * rooms/{code}/thief           { open, done, by }: host and the Thief read; host writes (only the host opens the turn, #6), the Thief closes its own turn (B3)
  * rooms/{code}/reveal          { at, victims }: host writes; everyone in the room reads (A1: the shared reveal countdown)

@@ -25,6 +25,8 @@ export interface CardScreenProps {
   alive?: boolean;
   /** `events[myId].killedAt`, when the attack has arrived. */
   killedAt?: number;
+  /** True when that event is a day vote (`events[myId].cause === 'vote'`, #7). */
+  votedOut?: boolean;
   /** Small text buttons under the card (the host's Sheriff button, or back to the Sheriff card). */
   actions?: { label: string; onClick: () => void }[];
   /** A calm line above the card (e.g. the game is over). */
@@ -56,6 +58,7 @@ export function CardScreen({
   playerId,
   alive = true,
   killedAt,
+  votedOut = false,
   actions,
   notice,
   thiefTurn,
@@ -103,7 +106,16 @@ export function CardScreen({
   );
   if (!alive || killedAt !== undefined) {
     return (
-      <AttackOverlay name={name} code={code} playerId={playerId} role={role} killedAt={killedAt} notice={notice} holdAttack={holdAttack} />
+      <AttackOverlay
+        name={name}
+        code={code}
+        playerId={playerId}
+        role={role}
+        killedAt={killedAt}
+        votedOut={votedOut}
+        notice={notice}
+        holdAttack={holdAttack}
+      />
     );
   }
   // A2: under the deal countdown the card waits, unannounced, until the numbers are done.

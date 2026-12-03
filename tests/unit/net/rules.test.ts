@@ -201,13 +201,15 @@ describe('database.rules.json', () => {
     expect(playerWrites).toEqual(['cards/$pid', 'thief/by', 'thief/done']);
   });
 
-  it('restricts card roles to the dealt role ids and events to numeric killedAt', () => {
+  it("restricts card roles to the dealt role ids, and events to numeric killedAt plus an optional cause 'vote' (#7)", () => {
     const role = rule(node('rooms', '$code', 'cards', '$pid', 'role'), '.validate') as string;
     const listed = [...role.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]);
     expect(listed.sort()).toEqual([...DEALT_ROLE_IDS].sort());
     const spare = rule(node('rooms', '$code', 'spares', '$i'), '.validate') as string;
     expect([...spare.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual([...DEALT_ROLE_IDS].sort());
     expect(rule(node('rooms', '$code', 'events', '$pid', 'killedAt'), '.validate')).toBe('newData.isNumber()');
+    expect(rule(node('rooms', '$code', 'events', '$pid', 'cause'), '.validate')).toBe("newData.val() === 'vote'");
+    expect(rule(node('rooms', '$code', 'events', '$pid', 'cause'), '.write')).toBeUndefined();
     expect(rule(node('rooms', '$code', 'cards', '$pid', '$other'), '.validate')).toBe(false);
     expect(rule(node('rooms', '$code', 'events', '$pid', '$other'), '.validate')).toBe(false);
   });

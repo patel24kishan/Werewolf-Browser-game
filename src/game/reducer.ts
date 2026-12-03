@@ -13,6 +13,7 @@
  * | lobby         | deal            | dealt   |
  * | dealt, day    | startNight      | night   |
  * | night(locked) | reveal          | day     |
+ * | day           | voteOut         | day     |
  * | dealt/night/day | endGame       | over    |
  * | over          | chooseNextHost  | lobby   |
  *
@@ -81,6 +82,7 @@ const ACTION_FIELDS: Readonly<Record<ActionType, Readonly<Record<string, FieldCh
   skipSheriff: {},
   startNight: {},
   toggleKilled: { playerId: isSafeId },
+  voteOut: { playerId: isSafeId },
   confirmKills: {},
   undoConfirm: {},
   reveal: {},
@@ -363,6 +365,23 @@ const HANDLERS: HandlerMap = {
     if (hasOwn(killed, action.playerId)) delete killed[action.playerId];
     else killed[action.playerId] = true;
     return ok({ ...state, night: { ...state.night, killed } });
+  },
+
+  voteOut(state, action, ctx) {
+    const bad = requireHost(state, action) ?? requireStatus(state, action, ['day']);
+    if (bad) return bad;
+    const target = checkLivingInGame(state, action.playerId);
+    if (target) return target;
+    const now = ctx.now();
+    if (typeof now !== 'number' || !Number.isFinite(now)) {
+      return fail('invalid-context', 'ctx.now() must return a finite number.');
+    }
+    // Dead at once, and only the voted-out phone hears of it: no reveal record, so no countdown elsewhere.
+    const players: Record<PlayerId, PlayerRecord> = mapRecord(state.players, (p) => p);
+    players[action.playerId] = { ...state.players[action.playerId], alive: false };
+    const events: Record<PlayerId, AttackEvent> = mapRecord(state.events, (e) => e);
+    events[action.playerId] = { killedAt: now, cause: 'vote' };
+    return ok({ ...state, players, events });
   },
 
   confirmKills(state, action) {

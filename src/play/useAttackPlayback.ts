@@ -4,6 +4,10 @@ import { readSeen, triggerAttackFeedback, writeSeen } from './attackEffects';
 
 /** How long the claw slashes and the flash last. */
 export const ATTACK_MS = 1200;
+/** Playtest #7: how long a voted-out phone stays black ("You were voted out") before the card shows. */
+export const VOTE_BLACKOUT_MS = 2000;
+/** Playtest #7: the black screen then fades away to reveal the card. */
+export const VOTE_FADE_MS = 600;
 
 export interface AttackPlayback {
   /** True for ~1.2 s when this attack has not been seen before. */
@@ -17,9 +21,16 @@ export interface AttackPlayback {
  * so a reload shows the dead state directly. Haptics fire only here.
  *
  * While `hold` is true (bugfix A1: the reveal countdown covers the screen) the
- * attack waits, unseen; it plays as soon as `hold` turns false.
+ * attack waits, unseen; it plays as soon as `hold` turns false. `durationMs`
+ * is how long `playing` stays true (the voted-out blackout is longer, #7).
  */
-export function useAttackPlayback(code: string, playerId: string, killedAt: number | undefined, hold = false): AttackPlayback {
+export function useAttackPlayback(
+  code: string,
+  playerId: string,
+  killedAt: number | undefined,
+  hold = false,
+  durationMs = ATTACK_MS,
+): AttackPlayback {
   const [state, setState] = useState<AttackPlayback>({
     playing: false,
     strong: false,
@@ -36,9 +47,9 @@ export function useAttackPlayback(code: string, playerId: string, killedAt: numb
   const { playing } = state;
   useEffect(() => {
     if (!playing) return;
-    const timer = setTimeout(() => setState((s) => ({ ...s, playing: false })), ATTACK_MS);
+    const timer = setTimeout(() => setState((s) => ({ ...s, playing: false })), durationMs);
     return () => clearTimeout(timer);
-  }, [playing]);
+  }, [playing, durationMs]);
 
   return state;
 }
