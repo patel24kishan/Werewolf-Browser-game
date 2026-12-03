@@ -35,11 +35,10 @@ describe('deal', () => {
     expect(dealtGame({ players: 10 }, 3).cards).toEqual(dealtGame({ players: 10 }, 3).cards);
   });
 
-  it('gives a playing host a card and a moderating host none', () => {
-    const playing = dealtGame({ players: 7, playerCount: 8, hostMode: 'playing', hostJoins: true });
-    expect(playing.cards[HOST]).toBeDefined();
-    const moderating = dealtGame({ players: 8, hostJoins: true });
-    expect(Object.prototype.hasOwnProperty.call(moderating.cards, HOST)).toBe(false);
+  it('never deals the host a card, even with a player record', () => {
+    const s = dealtGame({ players: 8, hostJoins: true });
+    expect(Object.prototype.hasOwnProperty.call(s.cards, HOST)).toBe(false);
+    expect(Object.keys(s.cards)).toHaveLength(8);
   });
 });
 
@@ -202,14 +201,14 @@ describe('end of game and host handover', () => {
   });
 
   it('the old host becomes a regular player and the new host holds authority', () => {
-    let s = dealtGame({ players: 7, playerCount: 8, hostMode: 'playing', hostJoins: true });
+    let s = dealtGame({ players: 8, hostJoins: true });
     s = step(s, host('endGame'));
     s = step(s, { type: 'chooseNextHost', actorId: HOST, newHostId: 'p01' });
-    expect(code(s, { type: 'setHostMode', actorId: HOST, hostMode: 'moderating' })).toBe('not-host');
+    expect(code(s, { type: 'removePlayer', actorId: HOST, playerId: 'p02' })).toBe('not-host');
     s = step(s, { type: 'setReady', actorId: HOST, ready: true });
     expect(s.players[HOST].ready).toBe(true);
-    s = step(s, { type: 'setHostMode', actorId: 'p01', hostMode: 'playing' });
-    expect(s.meta.hostMode).toBe('playing');
+    s = step(s, { type: 'removePlayer', actorId: 'p01', playerId: 'p02' });
+    expect(s.players).not.toHaveProperty('p02');
   });
 
   it('keeping the same host is allowed', () => {

@@ -7,12 +7,9 @@
         "meta": {
           ".read": "auth != null",
           ".write": "auth != null && !data.exists() && newData.child('hostId').val() === auth.uid && newData.child('status').val() === 'lobby'",
-          ".validate": "newData.hasChildren(['hostId', 'hostMode', 'status', 'sheriffOn', 'createdAt'])",
+          ".validate": "newData.hasChildren(['hostId', 'status', 'sheriffOn', 'createdAt'])",
           "hostId": {
             ".validate": "newData.isString() && newData.val().length <= 128 && newData.val().matches(/^[A-Za-z0-9_-]+$/) && (newData.val() === auth.uid || newData.parent().parent().child('players/' + newData.val()).exists())"
-          },
-          "hostMode": {
-            ".validate": "newData.isString() && (newData.val() === 'moderating' || newData.val() === 'playing')"
           },
           "status": {
             ".validate": "newData.isString() && (newData.val() === 'lobby' || newData.val() === 'dealt' || newData.val() === 'night' || newData.val() === 'day' || newData.val() === 'over')"

@@ -141,11 +141,9 @@ function nameList(names: string[]): string {
 /** What the Start button says and whether it may be pressed (from `checkStartRule`). */
 export function startStatus(state: RoomState): StartStatus {
   const check = checkStartRule(state);
-  // A playing host counts as ready (pressing Start is their ready).
-  const ready = Math.max(0, check.joined - check.notReady.length - (check.hostNeedsName ? 1 : 0));
+  const ready = check.joined - check.notReady.length;
   const base = { joined: check.joined, required: check.required, ready };
   if (check.ok) return { ...base, enabled: true, label: 'Start' };
-  if (check.hostNeedsName) return { ...base, enabled: false, label: 'Start — add your name first' };
   if (check.joined > check.required) {
     return {
       ...base,

@@ -63,7 +63,6 @@ const isString: FieldCheck = (v) => typeof v === 'string';
 const isBoolean: FieldCheck = (v) => typeof v === 'boolean';
 const isNumber: FieldCheck = (v) => typeof v === 'number';
 const isArray: FieldCheck = (v) => Array.isArray(v);
-const isHostMode: FieldCheck = (v) => v === 'moderating' || v === 'playing';
 const isPotion: FieldCheck = (v) => v === 'heal' || v === 'poison';
 const isThiefPick: FieldCheck = (v) => v === 0 || v === 1 || v === 'keep';
 
@@ -74,7 +73,6 @@ const ACTION_FIELDS: Readonly<Record<ActionType, Readonly<Record<string, FieldCh
   setReady: { ready: isBoolean },
   setConnected: { connected: isBoolean },
   removePlayer: { playerId: isSafeId },
-  setHostMode: { hostMode: isHostMode },
   configureDeck: { playerCount: isNumber, specialRoles: isArray, sheriffOn: isBoolean },
   deal: {},
   assignSheriff: { playerId: isSafeId },
@@ -138,7 +136,6 @@ function isRoomStateShape(state: unknown): state is RoomState {
   return (
     isPlainObject(meta) &&
     isSafeId(meta.hostId) &&
-    isHostMode(meta.hostMode) &&
     isRoomStatus(meta.status) &&
     typeof meta.sheriffOn === 'boolean' &&
     isPlainObject(deck) &&
@@ -281,12 +278,6 @@ const HANDLERS: HandlerMap = {
     return ok({ ...state, players });
   },
 
-  setHostMode(state, action) {
-    const bad = requireHost(state, action) ?? requireStatus(state, action, ['lobby']);
-    if (bad) return bad;
-    return ok({ ...state, meta: { ...state.meta, hostMode: action.hostMode } });
-  },
-
   configureDeck(state, action) {
     const bad = requireHost(state, action) ?? requireStatus(state, action, ['lobby']);
     if (bad) return bad;
@@ -312,8 +303,7 @@ const HANDLERS: HandlerMap = {
     if (!start.ok) {
       return fail(
         'start-rule-failed',
-        `Need ${start.required} players, all Ready (have ${start.joined}, ${start.notReady.length} not Ready` +
-          `${start.hostNeedsName ? ', host has no name' : ''}).`,
+        `Need ${start.required} players, all Ready (have ${start.joined}, ${start.notReady.length} not Ready).`,
       );
     }
     const built = buildDeck(state.deck.playerCount, state.deck.specialRoles, state.deck.werewolves);

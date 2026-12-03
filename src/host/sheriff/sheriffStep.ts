@@ -31,10 +31,10 @@ export function clearStepDone(code: string): void {
   }
 }
 
-/** The dealt players the Sheriff card can go to: alive, holding a card, never a moderating host. */
+/** The dealt players the Sheriff card can go to: alive, holding a card, never the host. */
 export function sheriffCandidates(state: RoomState): { id: string; name: string }[] {
   return Object.entries(state.players)
-    .filter(([id, p]) => p.alive && Object.hasOwn(state.cards, id) && !(state.meta.hostMode === 'moderating' && id === state.meta.hostId))
+    .filter(([id, p]) => p.alive && Object.hasOwn(state.cards, id) && id !== state.meta.hostId)
     .map(([id, p]) => ({ id, name: p.name }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }

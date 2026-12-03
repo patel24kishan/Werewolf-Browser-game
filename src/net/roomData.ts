@@ -34,7 +34,6 @@ import {
   type DealRecord,
   type DealtRoleId,
   type DeckConfig,
-  type HostMode,
   type NightState,
   type PlayerId,
   type PlayerRecord,
@@ -102,12 +101,10 @@ export function parseMeta(raw: unknown): RoomMeta | null {
   const hostId = own(obj, 'hostId');
   const status = own(obj, 'status');
   if (!isSafeId(hostId) || !isRoomStatus(status)) return null;
-  const hostMode = own(obj, 'hostMode');
   const sheriffOn = own(obj, 'sheriffOn');
   const createdAt = own(obj, 'createdAt');
   return {
     hostId,
-    hostMode: hostMode === 'playing' || hostMode === 'moderating' ? (hostMode as HostMode) : 'moderating',
     status: status as RoomStatus,
     sheriffOn: typeof sheriffOn === 'boolean' ? sheriffOn : DEFAULT_SHERIFF_ON,
     createdAt: typeof createdAt === 'number' && Number.isFinite(createdAt) ? createdAt : 0,
@@ -336,7 +333,6 @@ export function buildRoomState(raw: RawRoom): RoomState | null {
 export function encodeMeta(meta: RoomMeta): Record<string, unknown> {
   return {
     hostId: meta.hostId,
-    hostMode: meta.hostMode,
     status: meta.status,
     sheriffOn: meta.sheriffOn,
     createdAt: meta.createdAt,

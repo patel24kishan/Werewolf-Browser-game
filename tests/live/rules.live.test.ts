@@ -77,7 +77,7 @@ describe.skipIf(!config)('database.rules.json on the live project', () => {
   it('lets a stranger read meta but not claim a taken code', async () => {
     const meta = (await late.read(p('meta'))) as { hostId?: unknown };
     expect(meta.hostId).toBe(hostId);
-    const stolen = { hostId: lateId, hostMode: 'moderating', status: 'lobby', sheriffOn: true, createdAt: 1 };
+    const stolen = { hostId: lateId, status: 'lobby', sheriffOn: true, createdAt: 1 };
     expect(await late.claimRoom(code, stolen)).toBe(false);
     expect(((await late.read(p('meta'))) as { hostId?: unknown }).hostId).toBe(hostId);
   });
@@ -285,11 +285,11 @@ describe.skipIf(!config)('database.rules.json on the live project', () => {
     await expectDenied('writing meta/status', () => player.update({ [p('meta/status')]: 'lobby' }));
     await expectDenied('replacing meta', () =>
       player.update({
-        [p('meta')]: { hostId: playerId, hostMode: 'moderating', status: 'lobby', sheriffOn: true, createdAt: 1 },
+        [p('meta')]: { hostId: playerId, status: 'lobby', sheriffOn: true, createdAt: 1 },
       }),
     );
     expect(
-      await player.claimRoom(code, { hostId: playerId, hostMode: 'moderating', status: 'lobby', sheriffOn: true, createdAt: 1 }),
+      await player.claimRoom(code, { hostId: playerId, status: 'lobby', sheriffOn: true, createdAt: 1 }),
     ).toBe(false);
     await expectDenied('writing deck', () => player.update({ [p('deck/playerCount')]: 5 }));
     await expectDenied('writing own card', () => player.update({ [p(`cards/${playerId}`)]: { role: 'werewolf' } }));

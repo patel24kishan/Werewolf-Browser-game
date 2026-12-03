@@ -18,7 +18,7 @@ const DAY = 24 * HOUR;
 const NOW = Date.UTC(2026, 10, 28, 12, 0, 0);
 
 function meta(extra: Record<string, unknown> = {}) {
-  return { hostId: 'host', hostMode: 'moderating', status: 'lobby', sheriffOn: true, ...extra };
+  return { hostId: 'host', status: 'lobby', sheriffOn: true, ...extra };
 }
 
 describe('thresholds', () => {

@@ -42,7 +42,7 @@ describe('createRoom', () => {
     const code = await createRoom(backend, 'host', { now: () => NOW, newCode: codes('K7QX') });
     expect(code).toBe('K7QX');
     expect(claims).toEqual([
-      { code: 'K7QX', meta: { hostId: 'host', hostMode: 'moderating', status: 'lobby', sheriffOn: true, createdAt: NOW } },
+      { code: 'K7QX', meta: { hostId: 'host', status: 'lobby', sheriffOn: true, createdAt: NOW } },
     ]);
     expect(updates).toEqual([
       { 'rooms/K7QX/deck': { playerCount: 8, specialRoles: [], werewolves: 2 }, 'rooms/K7QX/meta/lastActive': SERVER_TIMESTAMP },
@@ -79,7 +79,7 @@ describe('createRoom', () => {
     expect(code).toBe('BBBB');
     expect(await db.read('rooms/AAAA/meta/hostId')).toBe('someone');
     expect(await db.read('rooms/BBBB')).toEqual({
-      meta: { hostId: 'host', hostMode: 'moderating', status: 'lobby', sheriffOn: true, createdAt: NOW, lastActive: NOW + 5 },
+      meta: { hostId: 'host', status: 'lobby', sheriffOn: true, createdAt: NOW, lastActive: NOW + 5 },
       deck: { playerCount: 8, werewolves: 2 }, // empty specialRoles is not stored
     });
   });

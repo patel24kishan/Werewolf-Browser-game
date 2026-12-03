@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * Bugfix A2 on /host: a playing host sees the deal countdown like every
- * player, then its card; a moderating host sees it before the Sheriff step
- * or the dashboard opens. After the countdown window, both go straight on.
+ * Bugfix A2 on /host: the host sees the deal countdown before the Sheriff
+ * step or the dashboard opens. After the countdown window it goes straight on.
+ * The host only moderates, so it never gets a card.
  */
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,10 +25,8 @@ const { HostScreen } = await import('@/host/HostScreen');
 const AT = 1_700_000_000_000;
 const { leadInMs: LEAD, stepMs: STEP } = DEAL_COUNTDOWN;
 
-function dealt(opts: { playing: boolean; sheriffOn: boolean }): RoomState {
-  const base = opts.playing
-    ? lobby({ players: 4, playerCount: 5, hostMode: 'playing', hostJoins: true, sheriffOn: opts.sheriffOn })
-    : lobby({ players: 5, sheriffOn: opts.sheriffOn });
+function dealt(opts: { sheriffOn: boolean; hostJoins?: boolean }): RoomState {
+  const base = lobby({ players: 5, sheriffOn: opts.sheriffOn, hostJoins: opts.hostJoins });
   return step(base, { type: 'deal', actorId: HOST }, ctx(7, AT));
 }
 
@@ -57,22 +55,9 @@ afterEach(() => {
 });
 
 describe('deal countdown on /host (A2)', () => {
-  it('shows a playing host the countdown, then its card face down (arrived live)', () => {
-    vi.setSystemTime(AT + LEAD);
-    show(dealt({ playing: true, sheriffOn: false }));
-    const { container } = render(<HostScreen />);
-    expect(screen.getByRole('dialog', { name: DEAL_TITLE })).toBeTruthy();
-    expect(number()).toBe('3');
-    wait(3 * STEP);
-    expect(screen.queryByTestId('synced-countdown')).toBeNull();
-    expect(screen.getByText('Your card has arrived', { selector: 'h1' })).toBeTruthy();
-    expect(container.querySelector('.rcard')!.getAttribute('data-face')).toBe('down');
-    expect((container.querySelector('.cardscreen') as HTMLElement).dataset.arrivedLive).toBe('true');
-  });
-
-  it('shows a moderating host the countdown before the dashboard opens', () => {
+  it('shows the host the countdown before the dashboard opens', () => {
     vi.setSystemTime(AT + 100);
-    show(dealt({ playing: false, sheriffOn: false }));
+    show(dealt({ sheriffOn: false }));
     const { container } = render(<HostScreen />);
     expect(screen.getByRole('dialog', { name: DEAL_TITLE })).toBeTruthy();
     // The dashboard waits underneath, out of reach.
@@ -85,9 +70,9 @@ describe('deal countdown on /host (A2)', () => {
     expect(screen.getByRole('heading', { name: 'Cards dealt', level: 1 })).toBeTruthy();
   });
 
-  it('shows a moderating host the countdown before the Sheriff step', () => {
+  it('shows the host the countdown before the Sheriff step', () => {
     vi.setSystemTime(AT + LEAD + STEP);
-    show(dealt({ playing: false, sheriffOn: true }));
+    show(dealt({ sheriffOn: true }));
     render(<HostScreen />);
     expect(number()).toBe('2');
     wait(2 * STEP);
@@ -95,16 +80,19 @@ describe('deal countdown on /host (A2)', () => {
     expect(screen.getByRole('heading', { name: "Who's the Sheriff?", level: 1 })).toBeTruthy();
   });
 
-  it('goes straight to the dashboard or card after the countdown window', () => {
+  it('goes straight to the dashboard after the countdown window', () => {
     vi.setSystemTime(AT + countdownLengthMs(DEAL_COUNTDOWN) + 1);
-    show(dealt({ playing: false, sheriffOn: false }));
-    const first = render(<HostScreen />);
+    show(dealt({ sheriffOn: false }));
+    render(<HostScreen />);
     expect(screen.queryByTestId('synced-countdown')).toBeNull();
     expect(screen.getByRole('heading', { name: 'Cards dealt', level: 1 })).toBeTruthy();
-    first.unmount();
-    show(dealt({ playing: true, sheriffOn: false }));
+  });
+
+  it('shows the dashboard, never a card, to a host who has a player record', () => {
+    vi.setSystemTime(AT + countdownLengthMs(DEAL_COUNTDOWN) + 1);
+    show(dealt({ sheriffOn: false, hostJoins: true }));
     const { container } = render(<HostScreen />);
-    expect(screen.queryByTestId('synced-countdown')).toBeNull();
-    expect((container.querySelector('.cardscreen') as HTMLElement).dataset.arrivedLive).toBe('false');
+    expect(screen.getByRole('heading', { name: 'Cards dealt', level: 1 })).toBeTruthy();
+    expect(container.querySelector('.cardscreen')).toBeNull();
   });
 });

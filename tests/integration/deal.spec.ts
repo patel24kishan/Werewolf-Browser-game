@@ -5,17 +5,13 @@ import roles from '../../src/game/data/roles.json';
 const EVIDENCE = 'production/qa/evidence/feature-7';
 const ALL_NAMES = Object.values(roles).map((r) => r.name);
 
-async function setupHost(context: BrowserContext, playingName?: string): Promise<{ host: Page; code: string }> {
+async function setupHost(context: BrowserContext): Promise<{ host: Page; code: string }> {
   const host = await newPhone(context);
   await host.goto('/');
   await host.getByRole('button', { name: 'Create session' }).click();
   await expect(host).toHaveURL(/\/host\?code=[A-Z0-9]{4}$/);
   const code = new URL(host.url()).searchParams.get('code')!;
   await expect(host.getByRole('img', { name: `QR code to join game ${code}` })).toBeVisible();
-  if (playingName) {
-    await host.getByRole('radio', { name: /Playing/ }).check();
-    await host.getByLabel('Your name').fill(playingName);
-  }
   await host.getByRole('button', { name: 'Next: choose players & cards' }).click();
   for (let i = 0; i < 3; i++) await host.getByRole('button', { name: 'Fewer players' }).click();
   await host.getByRole('button', { name: 'Next: review deck' }).click();
@@ -81,18 +77,3 @@ test('deal: each phone sees only its own card; flip toggles; reload keeps the ro
   await saveEvidence(phones[0], `${EVIDENCE}/card-face-up-reduced-motion.png`);
 });
 
-test('a playing host sees their own card on /host', async ({ context }) => {
-  const { host, code } = await setupHost(context, 'Hosta');
-  for (const n of ['Asha', 'Ben', 'Chloé', 'Dev']) await joinAs(context, code, n);
-  await expect(host.getByRole('button', { name: /^Start/ })).toBeEnabled();
-  await host.getByRole('button', { name: /^Start/ }).click();
-  await expect(host.getByRole('heading', { name: "Who's the Sheriff?" })).toBeVisible();
-  await dealCountdownDone(host);
-  await host.getByRole('button', { name: 'Skip, no Sheriff this game' }).click();
-  await expect(host.getByRole('heading', { name: 'Your card has arrived' })).toBeVisible();
-  await expect(host.getByText('Hosta', { exact: true })).toBeVisible();
-  await host.waitForTimeout(600);
-  await saveEvidence(host, `${EVIDENCE}/playing-host-card.png`);
-  await faceDown(host).click();
-  await expect(faceUp(host)).toBeVisible();
-});

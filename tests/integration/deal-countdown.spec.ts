@@ -3,8 +3,8 @@ import { faceDown, readyLobby, saveEvidence } from '../helpers/phone';
 
 /**
  * Bugfix A2: the synced deal countdown. When the host deals, every phone (the
- * players, a playing host, and a moderating host before the Sheriff step or
- * the dashboard) goes black and counts 3, 2, 1 in step (0.5 s lead-in + 1 s per
+ * players, and the host before the Sheriff step or the dashboard) goes black
+ * and counts 3, 2, 1 in step (0.5 s lead-in + 1 s per
  * number = 3.5 s from the server deal time, no result phase), then shows its
  * normal screen. The screen underneath stays mounted but inert. A phone that
  * loads after the window goes straight to its card, with `data-arrived-live`
@@ -159,24 +159,6 @@ test('data-arrived-live is "true" after a live countdown and "false" after a rel
   await expect(cardArea(ben)).toHaveAttribute('data-arrived-live', 'false');
 });
 
-test('a playing host sees the countdown on /host and then their own card', async ({ context }) => {
-  const { host, phones } = await readyLobby(context, 'Hosta');
-
-  await start(host);
-  const rows = await sampleTogether([host, phones.Asha]);
-  expect(sequence(rows, 0)).toEqual(['3', '2', '1']);
-  expect(sequence(rows, 1)).toEqual(['3', '2', '1']);
-  expectInStep(rows, 0, 1, 'playing host and player');
-
-  await expect(dealDialog(host)).toHaveCount(0);
-  await host.getByRole('button', { name: 'Skip, no Sheriff this game' }).click();
-  await expect(host.getByRole('heading', { name: 'Your card has arrived' })).toBeVisible();
-  await expect(host.getByText('Hosta', { exact: true })).toBeVisible();
-  await expect(faceDown(host)).toHaveAttribute('aria-pressed', 'false');
-  await expect(cardArea(host)).toHaveAttribute('data-arrived-live', 'true');
-  await expect(dealDialog(host)).toHaveCount(0);
-});
-
 test('reduced motion: the numbers still show', async ({ context }) => {
   const { host, phones } = await readyLobby(context);
   const chloe = phones['Chloé'];
@@ -273,7 +255,7 @@ test('the reveal countdown and the deal countdown never show together', async ({
     setTimeout(() => ch.close(), 1000);
   }, code);
   for (const p of players) {
-    await expect(p.getByRole('dialog', { name: REVEAL })).toBeVisible({ timeout: 8000 });
+    await expect(p.getByRole('dialog', { name: REVEAL }).getByText('Everyone survived the night')).toBeVisible({ timeout: 8000 });
     await expect(dealDialog(p)).toHaveCount(0);
   }
   for (const p of players) {

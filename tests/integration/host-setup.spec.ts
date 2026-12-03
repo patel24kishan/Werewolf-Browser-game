@@ -16,7 +16,7 @@ async function joinAs(context: BrowserContext, code: string, name: string, ready
 test('host sets up 5 players with Witch and Thief, then deals from the lobby', async ({ context }) => {
   const { host, code } = await createSession(context);
   await expect(host.getByText('Players join with this code')).toBeVisible();
-  await expect(host.getByRole('radio', { name: /Moderating/ })).toBeChecked();
+  await expect(host.getByText(/You moderate this game/)).toBeVisible();
   await saveEvidence(host, `${EVIDENCE}/session-created.png`);
   await host.getByRole('button', { name: 'Next: choose players & cards' }).click();
 
@@ -106,35 +106,35 @@ test('host sets up 5 players with Witch and Thief, then deals from the lobby', a
   await expect(host.getByRole('button', { name: 'Night falls' })).toBeVisible();
 });
 
-test('host who plays must give a name and counts as a player', async ({ context }) => {
+test('the host only moderates: no Playing choice, never in the count or the player list', async ({ context }) => {
   const { host, code } = await createSession(context);
-  await host.getByRole('radio', { name: /Playing/ }).check();
-  await expect(host.getByLabel('Your name')).toBeVisible();
-
-  // No name: stays on step 1 with an error.
+  await expect(host.getByRole('radio')).toHaveCount(0);
+  await expect(host.getByLabel('Your name')).toHaveCount(0);
+  await expect(host.getByText(/You moderate this game/)).toBeVisible();
   await host.getByRole('button', { name: 'Next: choose players & cards' }).click();
-  await expect(host.locator('.field__error')).toContainText('1 to 12 characters');
-  await host.getByLabel('Your name').fill('Hosta');
-  await host.getByRole('button', { name: 'Next: choose players & cards' }).click();
-
-  await expect(host.getByText('Step 1–2 of 3')).toBeVisible();
+  await expect(host.getByText('Players who get a card. Not counting you: you moderate.')).toBeVisible();
   for (let i = 0; i < 3; i++) await host.getByRole('button', { name: 'Fewer players' }).click();
   await host.getByRole('button', { name: 'Next: review deck' }).click();
   await expect(host.getByText('5 cards for 5 players')).toBeVisible();
   await host.getByRole('button', { name: 'Looks good' }).click();
 
   const start = host.getByRole('button', { name: /^Start/ });
-  await expect(host.getByRole('listitem').filter({ hasText: 'Hosta' })).toContainText('(you)');
-  await expect(host.getByText('1 / 5').first()).toBeVisible();
-  await expect(start).toHaveText('Start — 4 more players needed');
+  await expect(host.getByText('0 / 5').first()).toBeVisible();
+  await expect(start).toHaveText('Start — 5 more players needed');
 
   const phones: Page[] = [];
   for (const n of ['Asha', 'Ben', 'Chloé', 'Dev']) phones.push(await joinAs(context, code, n, true));
+  await expect(host.getByText('4 / 5').first()).toBeVisible();
+  await expect(start).toBeDisabled();
+  phones.push(await joinAs(context, code, 'Farah', true));
   await expect(host.getByText('5 / 5').first()).toBeVisible();
+  await expect(host.getByText('(you)')).toHaveCount(0);
   await expect(start).toBeEnabled();
   await start.click();
   await expect(host.getByRole('heading', { name: "Who's the Sheriff?" })).toBeVisible();
   await dealCountdownDone(host);
   await host.getByRole('button', { name: 'Skip, no Sheriff this game' }).click();
-  await expect(host.getByRole('heading', { name: 'Your card has arrived' })).toBeVisible();
+  await expect(host.getByRole('heading', { name: 'Cards dealt' })).toBeVisible();
+  await expect(host.getByRole('heading', { name: 'Your card has arrived' })).toHaveCount(0);
+  for (const p of phones) await expect(p.getByRole('heading', { name: 'Your card has arrived' })).toBeVisible();
 });

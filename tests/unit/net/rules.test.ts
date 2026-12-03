@@ -114,9 +114,8 @@ describe('database.rules.json', () => {
     expect(rule(node('rooms', '$code', 'meta', 'createdAt'), '.validate')).toBe('newData.isNumber()');
     const status = rule(node('rooms', '$code', 'meta', 'status'), '.validate') as string;
     for (const s of ['lobby', 'dealt', 'night', 'day', 'over']) expect(status).toContain(`'${s}'`);
-    const mode = rule(node('rooms', '$code', 'meta', 'hostMode'), '.validate') as string;
-    expect(mode).toContain("'moderating'");
-    expect(mode).toContain("'playing'");
+    // The host only moderates: there is no host mode to store, so `$other` refuses one.
+    expect(fields).not.toContain('hostMode');
   });
 
   it('reads night only as the host', () => {

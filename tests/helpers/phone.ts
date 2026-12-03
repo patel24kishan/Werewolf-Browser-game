@@ -61,29 +61,21 @@ export async function createSession(context: BrowserContext): Promise<{ host: Pa
 
 /**
  * A 5-player room in the lobby, everyone ready, Start enabled (not dealt yet).
- * Moderating: five players join. Playing (`hostName`): the host plays and four join.
+ * The host only moderates; five players join.
  */
-export async function readyLobby(
-  context: BrowserContext,
-  hostName?: string,
-): Promise<{ host: Page; code: string; phones: Record<string, Page> }> {
+export async function readyLobby(context: BrowserContext): Promise<{ host: Page; code: string; phones: Record<string, Page> }> {
   const host = await newPhone(context);
   await host.goto('/');
   await host.getByRole('button', { name: 'Create session' }).click();
   await expect(host).toHaveURL(/\/host\?code=[A-Z0-9]{4}$/);
   const code = new URL(host.url()).searchParams.get('code')!;
-  if (hostName) {
-    await host.getByRole('radio', { name: /Playing/ }).check();
-    await host.getByLabel('Your name').fill(hostName);
-  }
   await host.getByRole('button', { name: 'Next: choose players & cards' }).click();
   for (let i = 0; i < 3; i++) await host.getByRole('button', { name: 'Fewer players' }).click();
   await host.getByRole('button', { name: 'Next: review deck' }).click();
   await host.getByRole('button', { name: 'Looks good' }).click();
   await expect(host.getByRole('heading', { name: 'Lobby' })).toBeVisible();
-  const names = hostName ? ['Asha', 'Ben', 'Chloé', 'Dev'] : ['Asha', 'Ben', 'Chloé', 'Dev', 'Farah'];
   const phones: Record<string, Page> = {};
-  for (const n of names) phones[n] = await joinAs(context, code, n);
+  for (const n of ['Asha', 'Ben', 'Chloé', 'Dev', 'Farah']) phones[n] = await joinAs(context, code, n);
   await expect(host.getByRole('button', { name: /^Start/ })).toBeEnabled();
   return { host, code, phones };
 }

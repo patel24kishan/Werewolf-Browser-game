@@ -67,7 +67,8 @@ describe('action payload validation', () => {
     expect(code(s, { type: 'join', actorId: 'p1', name: 5 })).toBe('invalid-action');
     expect(code(s, { type: 'join', name: 'x' })).toBe('invalid-id');
     expect(code(s, { type: 'join', actorId: 'p1', name: 'x', alive: false })).toBe('invalid-action');
-    expect(code(s, { type: 'setHostMode', actorId: HOST, hostMode: 'god' })).toBe('invalid-action');
+    // The host only moderates: there is no action that makes the host a player.
+    expect(code(s, { type: 'setHostMode', actorId: HOST, hostMode: 'playing' })).toBe('unknown-action');
     expect(code(s, { type: 'configureDeck', actorId: HOST, playerCount: '8', specialRoles: [], sheriffOn: true })).toBe(
       'invalid-action',
     );

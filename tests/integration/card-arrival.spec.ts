@@ -353,26 +353,6 @@ test('reduced motion: the card only fades in, with no travel or spin', async ({ 
   for (const x of f.filter((y) => y.t >= 300)) expect(x.opacity).toBe(1);
 });
 
-test('a playing host sees their own card arrive on /host', async ({ context }) => {
-  const { host } = await readyLobby(context, 'Hosta');
-  await recordLive(host);
-
-  await start(host);
-  await expect(dealDialog(host)).toHaveCount(0, { timeout: 8000 });
-  await host.getByRole('button', { name: 'Skip, no Sheriff this game' }).click();
-  await expect(host.getByRole('heading', { name: 'Your card has arrived' })).toBeVisible();
-  await expect(wrapper(host)).toHaveClass(/card-arrive/);
-  await expect(wrapper(host)).toHaveAttribute('data-arrive', 'full');
-
-  const rec = await recording(host);
-  const f = rec.frames;
-  expect(f[0].ty, `first ty ${f[0].ty}`).toBeLessThan(-0.9 * 844);
-  expect(f[0].anims.map((a) => `${a.name}:${a.state}`)).toContain('card-arrive:running');
-  expect(at(f, 250).ty).toBeGreaterThan(f[0].ty / 2);
-  for (const x of f.filter((y) => y.t >= ARRIVE_MS + 100)) expect(isRest(x), `at rest at ${x.t.toFixed(0)} ms`).toBe(true);
-  await expect(cardBtn(host)).toHaveAttribute('aria-pressed', 'false');
-});
-
 test('the off-screen start adds no page scroll', async ({ context }) => {
   const { host, phones } = await readyLobby(context);
   const farah = phones.Farah;

@@ -81,6 +81,7 @@ export function RolesStep({
             +
           </button>
         </div>
+        <p className="caption">Players who get a card. Not counting you: you moderate.</p>
       </section>
       <CardMixBox playerCount={playerCount} specialRoles={specialRoles} werewolves={werewolves} onWerewolves={onWerewolves} />
       <section className="section" aria-labelledby="roles-h">

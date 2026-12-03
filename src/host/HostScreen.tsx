@@ -1,17 +1,12 @@
 'use client';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { suggestedWerewolves, type HostMode, type PlayerId, type SpecialRoleId } from '@/game';
-import { joinErrorMessage } from '@/join/joinErrors';
+import { suggestedWerewolves, type PlayerId, type SpecialRoleId } from '@/game';
 import { isRoomCode } from '@/net';
 import { DealCountdown } from '@/play/DealCountdown';
-import { PlayerView } from '@/play/PlayerView';
-import { RevealCountdown } from '@/play/RevealCountdown';
-import { thiefTurnFor } from '@/play/ThiefTurn';
 import { MessageScreen } from '@/ui/components';
 import { saveLastHostRoom } from '@/ui/lastHostRoom';
 import { useRoom } from '@/ui/useRoom';
-import { EndGameSheet } from './gameover/EndGameSheet';
 import { GameOverHost } from './gameover/GameOverHost';
 import { HostGame } from './dashboard/HostGame';
 import { SheriffHost } from './sheriff/SheriffHost';
@@ -43,7 +38,6 @@ export function HostScreen() {
   const [busy, setBusy] = useState(false);
   const [rolesError, setRolesError] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
-  const [endOpen, setEndOpen] = useState(false);
 
   const notHost = view !== null && view.loaded && state !== null && !view.isHost;
   useEffect(() => {
@@ -81,56 +75,8 @@ export function HostScreen() {
   if (notHost) return <MessageScreen title="Opening your game…" onStart={toStart} />;
 
   if (state.meta.status === 'over') return <GameOverHost room={room} state={state} onEnded={toStart} />;
-  if (state.meta.status !== 'lobby' && state.meta.hostMode === 'playing') {
-    const myCard = Object.hasOwn(state.cards, view.myId) ? state.cards[view.myId] : undefined;
-    const me = Object.hasOwn(state.players, view.myId) ? state.players[view.myId] : undefined;
-    if (!myCard || !me) return <MessageScreen title="You're not in this round" body="Add yourself as a player next game." onStart={toStart} />;
-    const killedAt = Object.hasOwn(state.events, view.myId) ? state.events[view.myId].killedAt : undefined;
-    // A2: a playing host is a player, so it sees the deal countdown like everyone (over the Sheriff step too).
-    return (
-      <DealCountdown state={state} offsetMs={view.serverTimeOffset}>
-        {(dealCovered, arrival) => (
-          <SheriffHost room={room} state={state} code={code}>
-            {(openSheriff) => (
-              <>
-                {/* A1: a playing host is a player, so it sees the reveal countdown like everyone. */}
-                <RevealCountdown state={state} offsetMs={view.serverTimeOffset}>
-                  {(covered) => (
-                    <PlayerView
-                      name={me.name}
-                      code={code}
-                      role={myCard.role}
-                      playerId={view.myId}
-                      alive={me.alive}
-                      killedAt={killedAt}
-                      isSheriff={state.sheriff === view.myId}
-                      thiefTurn={thiefTurnFor(state, view.myId, room)}
-                      holdAttack={covered}
-                      holdArrival={dealCovered}
-                      arrivedLive={arrival.arrivedLive}
-                      dealAt={arrival.dealAt}
-                      actions={[...(openSheriff ? [{ label: 'Sheriff', onClick: openSheriff }] : []), { label: 'End game', onClick: () => setEndOpen(true) }]}
-                    />
-                  )}
-                </RevealCountdown>
-                {endOpen ? (
-                  <EndGameSheet
-                    onCancel={() => setEndOpen(false)}
-                    onConfirm={() => {
-                      setEndOpen(false);
-                      void room.dispatch({ type: 'endGame' });
-                    }}
-                  />
-                ) : null}
-              </>
-            )}
-          </SheriffHost>
-        )}
-      </DealCountdown>
-    );
-  }
   if (state.meta.status !== 'lobby') {
-    // A2: a moderating host sees the deal countdown before the Sheriff step or the dashboard opens.
+    // A2: the host sees the deal countdown before the Sheriff step or the dashboard opens.
     return (
       <DealCountdown state={state} offsetMs={view.serverTimeOffset}>
         {() => (
@@ -147,18 +93,6 @@ export function HostScreen() {
   // Changing the player count resets this to the suggested count (see onPlayerCount).
   const werewolves = draft.werewolves ?? state.deck.werewolves ?? suggestedWerewolves(playerCount) ?? 1;
   const sheriffOn = draft.sheriff ?? state.meta.sheriffOn;
-  const hostHasName = Object.hasOwn(state.players, state.meta.hostId);
-
-  async function sessionNext(name: string): Promise<string | null> {
-    if (!room || !state) return null;
-    if (state.meta.hostMode === 'playing' && !hostHasName) {
-      const result = await room.dispatch({ type: 'join', name });
-      if (!result.ok && result.error.code !== 'already-joined') return joinErrorMessage(result.error, code ?? '');
-    }
-    setStep('roles');
-    return null;
-  }
-
   async function rolesNext() {
     if (!room || busy || !reviewDeck(playerCount, specialRoles, werewolves).ok) return;
     setBusy(true);
@@ -196,10 +130,7 @@ export function HostScreen() {
         <SessionStep
           code={code}
           origin={window.location.origin}
-          hostMode={state.meta.hostMode}
-          hostHasName={hostHasName}
-          onHostMode={(hostMode: HostMode) => void room.dispatch({ type: 'setHostMode', hostMode })}
-          onNext={sessionNext}
+          onNext={() => setStep('roles')}
           onBack={toStart}
         />
       );

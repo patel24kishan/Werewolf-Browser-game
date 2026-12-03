@@ -77,10 +77,9 @@ test('hand hosting to a player: new host sets up, old host joins as a player, ne
     await expect(phones[n].getByText('Not ready').first()).toBeVisible();
   }
 
-  // Ben hosts and plays: 5 players + himself would be 6.
-  await ben.getByRole('radio', { name: /Playing/ }).check();
+  // Ben hosts and only moderates: the old host and the other four are the 5 players.
   await ben.getByRole('button', { name: 'Next: choose players & cards' }).click();
-  await ben.getByRole('button', { name: 'More players' }).click();
+  await expect(ben.getByTestId('player-count')).toHaveText('5');
   await ben.getByRole('button', { name: 'Next: review deck' }).click();
   await ben.getByRole('button', { name: 'Looks good' }).click();
   await expect(ben.getByRole('heading', { name: 'Lobby' })).toBeVisible();
@@ -94,7 +93,8 @@ test('hand hosting to a player: new host sets up, old host joins as a player, ne
   const skip = ben.getByRole('button', { name: 'Skip, no Sheriff this game' });
   await skip.click();
 
-  for (const p of [ben, ...everyone]) await expect(p.getByRole('heading', { name: 'Your card has arrived' })).toBeVisible();
+  await expect(ben.getByRole('heading', { name: 'Cards dealt' })).toBeVisible();
+  for (const p of everyone) await expect(p.getByRole('heading', { name: 'Your card has arrived' })).toBeVisible();
 });
 
 test('keeping the host returns to setup step 1 with the lobby ready reset', async ({ context }) => {

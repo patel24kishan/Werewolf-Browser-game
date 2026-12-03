@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Bugfix A1 on /host: a playing host is a player, so it sees the reveal
- * countdown like everyone; a moderating host's dashboard is unchanged.
+ * Bugfix A1 on /host: the reveal countdown is for the players' phones. The
+ * host only moderates, so its dashboard is unchanged.
  */
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,10 +22,8 @@ const { HostScreen } = await import('@/host/HostScreen');
 
 const AT = 1_700_000_000_000;
 
-function revealed(playing: boolean): RoomState {
-  const base = playing
-    ? dealtGame({ players: 4, playerCount: 5, hostMode: 'playing', hostJoins: true, sheriffOn: false })
-    : dealtGame({ players: 5, sheriffOn: false });
+function revealed(): RoomState {
+  const base = dealtGame({ players: 5, sheriffOn: false });
   let s = step(base, { type: 'startNight', actorId: HOST });
   s = step(s, { type: 'toggleKilled', actorId: HOST, playerId: 'p02' });
   s = step(s, { type: 'confirmKills', actorId: HOST });
@@ -49,15 +47,8 @@ afterEach(() => {
 });
 
 describe('reveal countdown on /host (A1)', () => {
-  it('shows a playing host the countdown like every player', () => {
-    show(revealed(true));
-    render(<HostScreen />);
-    const dialog = screen.getByTestId('synced-countdown');
-    expect(dialog.querySelector('.countdown__num')!.textContent).toBe('3');
-  });
-
-  it("leaves a moderating host's dashboard as it was", () => {
-    show(revealed(false));
+  it("leaves the host's dashboard as it was", () => {
+    show(revealed());
     render(<HostScreen />);
     expect(screen.queryByTestId('synced-countdown')).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();

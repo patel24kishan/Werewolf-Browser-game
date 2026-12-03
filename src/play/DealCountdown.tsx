@@ -2,7 +2,7 @@
 /**
  * Bugfix A2: the deal countdown on every phone. When the host deals, the
  * shared record `state.deal` arrives with the server time of the deal; every
- * phone (players, a playing host, a moderating host) goes black and counts
+ * phone (the players and the host) goes black and counts
  * 3, 2, 1 in step, then the screen underneath is there: the card face down,
  * or the host's Sheriff step or dashboard. It is A1's synced countdown with
  * `DEAL_COUNTDOWN` (no result phase).

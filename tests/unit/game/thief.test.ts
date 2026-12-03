@@ -15,7 +15,7 @@ import {
   type RoomState,
   type ThiefPick,
 } from '@/game';
-import { CREATED_AT, HOST, ctx, dealtGame, deepFreeze, lobby, raw, step } from './helpers';
+import { CREATED_AT, HOST, ctx, dealtGame, deepFreeze, raw, step } from './helpers';
 
 const THIEF = 'p01';
 
@@ -132,17 +132,6 @@ describe('thiefSwap: who and when', () => {
 
   it("refuses the moderating host swapping on the Thief's behalf", () => {
     expect(code(thiefGame(['seer', 'villager']), swap(0, HOST))).toBe('not-thief');
-  });
-
-  it('lets a playing host who holds the Thief card swap like anyone else', () => {
-    let s = lobby({ players: 5, specialRoles: ['thief'], playerCount: 6, hostMode: 'playing', hostJoins: true });
-    s = step(s, { type: 'deal', actorId: HOST });
-    const cards: Record<string, CardRecord> = { ...s.cards, [HOST]: { role: 'thief' } };
-    for (const id of Object.keys(cards)) if (id !== HOST && cards[id].role === 'thief') cards[id] = { role: 'villager' };
-    s = step({ ...s, cards, spares: ['seer', 'werewolf'] }, { type: 'startNight', actorId: HOST });
-    const after = step(s, swap(0, HOST));
-    expect(after.cards[HOST]).toEqual({ role: 'seer' });
-    expect(after.thief).toEqual({ done: true, by: HOST });
   });
 
   it('is refused before the first night and in the day', () => {

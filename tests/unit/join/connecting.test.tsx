@@ -23,7 +23,7 @@ function loadedRoom(dispatch: ReturnType<typeof vi.fn>): UseRoomResult {
     loaded: true,
     exists: true,
     isHost: false,
-    state: { meta: { hostId: 'host', hostMode: 'moderating', status: 'lobby', sheriffOn: true, createdAt: 1 }, players: {} },
+    state: { meta: { hostId: 'host', status: 'lobby', sheriffOn: true, createdAt: 1 }, players: {} },
   };
   const room = { dispatch, whenLoaded: () => Promise.resolve(), getView: () => view } as unknown as UseRoomResult['room'];
   return { room, view: view as unknown as UseRoomResult['view'], error: null };

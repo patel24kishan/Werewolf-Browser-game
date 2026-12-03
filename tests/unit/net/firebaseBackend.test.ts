@@ -105,7 +105,7 @@ const CONFIG: FirebaseConfig = {
   projectId: 'test-project',
   appId: 'test-app',
 };
-const META = { hostId: 'anonUid123', hostMode: 'moderating', status: 'lobby', sheriffOn: true, createdAt: 1 };
+const META = { hostId: 'anonUid123', status: 'lobby', sheriffOn: true, createdAt: 1 };
 
 async function errorCode(promise: Promise<unknown>): Promise<string | null> {
   try {

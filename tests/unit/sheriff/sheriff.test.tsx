@@ -12,25 +12,22 @@ import { PlayerView } from '@/play/PlayerView';
 
 afterEach(cleanup);
 
-function stateWith(hostMode: 'moderating' | 'playing'): RoomState {
+function stateWith(): RoomState {
   const base = newRoomState('host', 1);
   if (!base.ok) throw new Error('state');
   const s = base.state;
   const mk = (name: string, alive = true) => ({ name, ready: true, connected: true, alive });
   return {
     ...s,
-    meta: { ...s.meta, hostMode, status: 'dealt' },
+    meta: { ...s.meta, status: 'dealt' },
     players: { host: mk('Hosta'), a: mk('Asha'), b: mk('Ben'), c: mk('Chloé', false), x: mk('Late') },
-    cards: { a: { role: 'seer' }, b: { role: 'werewolf' }, c: { role: 'villager' }, ...(hostMode === 'playing' ? { host: { role: 'villager' } } : {}) },
+    cards: { a: { role: 'seer' }, b: { role: 'werewolf' }, c: { role: 'villager' }, host: { role: 'villager' } },
   } as unknown as RoomState;
 }
 
 describe('sheriffCandidates', () => {
-  it('lists living dealt players only; the moderating host is never listed', () => {
-    expect(sheriffCandidates(stateWith('moderating')).map((p) => p.name)).toEqual(['Asha', 'Ben']);
-  });
-  it('includes a playing host', () => {
-    expect(sheriffCandidates(stateWith('playing')).map((p) => p.name)).toEqual(['Asha', 'Ben', 'Hosta']);
+  it('lists living dealt players only; the host is never listed, even holding a card', () => {
+    expect(sheriffCandidates(stateWith()).map((p) => p.name)).toEqual(['Asha', 'Ben']);
   });
 });
 
@@ -139,7 +136,7 @@ describe('PlayerView', () => {
 describe('SheriffHost storage', () => {
   it.each(['skip', 'assign'] as const)('keeps no role id in sessionStorage after %s', async (how) => {
     window.sessionStorage.clear();
-    const state = { ...stateWith('moderating'), sheriff: null };
+    const state = { ...stateWith(), sheriff: null };
     const room = { dispatch: vi.fn().mockResolvedValue({ ok: true }) } as unknown as Room;
     render(<SheriffHost room={room} state={state} code="K7QX">{() => <p>dashboard</p>}</SheriffHost>);
     if (how === 'skip') fireEvent.click(screen.getByRole('button', { name: 'Skip, no Sheriff this game' }));

@@ -72,7 +72,7 @@ describe('Dashboard potion block', () => {
 function gameState(specialRoles: SpecialRoleId[], witch = { healUsed: false, poisonUsed: false }): RoomState {
   const player = (name: string) => ({ name, ready: true, connected: true, alive: true });
   return {
-    meta: { hostId: 'host', hostMode: 'moderating', status: 'night', sheriffOn: false, createdAt: 1 },
+    meta: { hostId: 'host', status: 'night', sheriffOn: false, createdAt: 1 },
     deck: { playerCount: 5, specialRoles },
     players: { a: player('Asha'), b: player('Ben'), c: player('Chloe'), d: player('Dev'), f: player('Farah') },
     cards: { a: { role: 'werewolf' }, b: { role: 'seer' }, c: { role: 'witch' }, d: { role: 'villager' }, f: { role: 'villager' } },

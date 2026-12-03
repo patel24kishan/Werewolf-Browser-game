@@ -17,8 +17,7 @@ export interface ThiefTurnProps {
 
 /**
  * The turn for `myId`'s card screen, or undefined unless it is the Thief and
- * its first-night turn is open. Runs on the Thief's own phone (a player's, or
- * a playing host's), so it works whether or not the host's phone is online.
+ * its first-night turn is open. Runs on the Thief's own phone, so it works whether or not the host's phone is online.
  */
 export function thiefTurnFor(state: RoomState, myId: PlayerId, room: Pick<Room, 'dispatch'>): ThiefTurnProps | undefined {
   if (!isThiefTurnOpen(state, myId)) return undefined;

@@ -7,7 +7,7 @@ import roles from '../../src/game/data/roles.json';
  * player's phone goes black, counts 3, 2, 1 in step, then shows who was killed
  * (names only) or "Everyone survived the night". night.spec.ts covers the basic
  * one-victim path (Continue, then the victim's attack); this spec covers sync,
- * no deaths, two victims, reduced motion, a late phone and the host modes.
+ * no deaths, two victims, reduced motion and a late phone.
  */
 
 const EVIDENCE = 'production/qa/evidence/anim-a1';
@@ -32,32 +32,23 @@ async function stubVibrate(context: BrowserContext): Promise<void> {
 }
 
 /**
- * A 5-player room, dealt, Sheriff skipped. Moderating: the host runs the
- * dashboard and five players join. Playing (`hostName`): the host is dealt a
- * card and four players join.
+ * A 5-player room, dealt, Sheriff skipped. The host runs the dashboard and
+ * five players join.
  */
-async function dealtGame(
-  context: BrowserContext,
-  hostName?: string,
-): Promise<{ host: Page; code: string; phones: Record<string, Page> }> {
+async function dealtGame(context: BrowserContext): Promise<{ host: Page; code: string; phones: Record<string, Page> }> {
   await stubVibrate(context);
   const host = await newPhone(context);
   await host.goto('/');
   await host.getByRole('button', { name: 'Create session' }).click();
   await expect(host).toHaveURL(/\/host\?code=[A-Z0-9]{4}$/);
   const code = new URL(host.url()).searchParams.get('code')!;
-  if (hostName) {
-    await host.getByRole('radio', { name: /Playing/ }).check();
-    await host.getByLabel('Your name').fill(hostName);
-  }
   await host.getByRole('button', { name: 'Next: choose players & cards' }).click();
   for (let i = 0; i < 3; i++) await host.getByRole('button', { name: 'Fewer players' }).click();
   await host.getByRole('button', { name: 'Next: review deck' }).click();
   await host.getByRole('button', { name: 'Looks good' }).click();
   await expect(host.getByRole('heading', { name: 'Lobby' })).toBeVisible();
-  const names = hostName ? ['Asha', 'Ben', 'Chloé', 'Dev'] : ['Asha', 'Ben', 'Chloé', 'Dev', 'Farah'];
   const phones: Record<string, Page> = {};
-  for (const n of names) phones[n] = await joinAs(context, code, n);
+  for (const n of ['Asha', 'Ben', 'Chloé', 'Dev', 'Farah']) phones[n] = await joinAs(context, code, n);
   await expect(host.getByRole('button', { name: /^Start/ })).toBeEnabled();
   await host.getByRole('button', { name: /^Start/ }).click();
   await expect(host.getByRole('heading', { name: "Who's the Sheriff?" })).toBeVisible();
@@ -176,7 +167,7 @@ test('no deaths: every phone shows "Everyone survived the night" and nobody vibr
     expect(await vibrations(p)).toBe(0);
   }
 
-  // The moderating host's dashboard never showed the countdown.
+  // The host's dashboard never showed the countdown.
   await expect(host.getByRole('heading', { name: 'Day', exact: true })).toBeVisible();
   expect(await hostSaw()).toBe(false);
   await expect(overlay(host)).toHaveCount(0);
@@ -265,34 +256,3 @@ test('a phone that loads after the countdown sees no overlay, only its normal sc
   }
 });
 
-test('a playing host sees the countdown on /host', async ({ context }) => {
-  const { host, code, phones } = await dealtGame(context, 'Hosta');
-  await expect(host.getByRole('heading', { name: 'Your card has arrived' })).toBeVisible();
-
-  // A playing host has no dashboard, so there is no Reveal button to tap: write the
-  // shared reveal record the reducer's `reveal` would write (nobody died, server time),
-  // through the memory backend's channel, as one more tab would.
-  await phones.Asha.evaluate((roomCode) => {
-    const ch = new BroadcastChannel('werewolf-companion-memory');
-    ch.postMessage({
-      type: 'request',
-      from: crypto.randomUUID(),
-      reqId: crypto.randomUUID(),
-      op: { kind: 'update', writes: { [`rooms/${roomCode}/reveal`]: { at: { '.sv': 'timestamp' } } } },
-    });
-    setTimeout(() => ch.close(), 1000);
-  }, code);
-
-  const rows = await sampleTogether([host, phones.Asha]);
-  for (const row of rows) {
-    expect(Math.abs(STEP[row[0]] - STEP[row[1]]), `host and player out of step: ${JSON.stringify(row)}`).toBeLessThanOrEqual(1);
-  }
-  expect(sequence(rows, 0)).toEqual(['3', '2', '1', 'result']);
-  await expect(overlay(host).getByText('Everyone survived the night')).toBeVisible();
-  await expect(host.getByRole('heading', { name: 'Your card has arrived' })).toBeVisible(); // still mounted underneath
-
-  await overlay(host).press('Escape');
-  await expect(overlay(host)).toHaveCount(0);
-  await expect(host.getByRole('heading', { name: 'Your card has arrived' })).toBeVisible();
-  await expect(host.getByRole('button', { name: 'Your card, face down. Tap to reveal.' })).toBeVisible();
-});

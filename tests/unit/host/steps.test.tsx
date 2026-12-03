@@ -118,7 +118,7 @@ describe('ReviewStep', () => {
 describe('SessionStep', () => {
   it('labels the QR and builds the join url from the code and origin', () => {
     const { container } = render(
-      <SessionStep code="K7QX" origin="https://wolf.example" hostMode="moderating" hostHasName={false} onHostMode={() => undefined} onNext={async () => null} onBack={() => undefined} />,
+      <SessionStep code="K7QX" origin="https://wolf.example" onNext={() => undefined} onBack={() => undefined} />,
     );
     expect(screen.getByRole('img', { name: 'QR code to join game K7QX' })).toBeTruthy();
     const qr = container.querySelector('[data-value]');
@@ -126,9 +126,14 @@ describe('SessionStep', () => {
     expect(qr?.getAttribute('data-value')).toBe('https://wolf.example/join?code=K7QX');
     expect(qr?.getAttribute('data-level')).toBe('M');
   });
-  it('asks for a name when playing', () => {
-    render(<SessionStep code="K7QX" origin="https://wolf.example" hostMode="playing" hostHasName={false} onHostMode={() => undefined} onNext={async () => null} onBack={() => undefined} />);
-    expect(screen.getByLabelText('Your name')).toBeTruthy();
+  it('offers no Playing choice: the host only moderates', () => {
+    const onNext = vi.fn();
+    render(<SessionStep code="K7QX" origin="https://wolf.example" onNext={onNext} onBack={() => undefined} />);
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByLabelText('Your name')).toBeNull();
+    expect(screen.getByText(/You moderate this game/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Next: choose players & cards' }));
+    expect(onNext).toHaveBeenCalled();
   });
 });
 

@@ -20,10 +20,9 @@ export interface LobbyStepProps {
 export function LobbyStep({ code, state, myId, busy, error, onRemove, onStart, onBack }: LobbyStepProps) {
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
   const status = startStatus(state);
-  const playing = state.meta.hostMode === 'playing';
   const players = Object.entries(state.players)
-    // A moderating host's leftover record is not a player.
-    .filter(([id]) => id !== state.meta.hostId || playing)
+    // The host is never a player (a player handed the host role keeps their record).
+    .filter(([id]) => id !== state.meta.hostId)
     .map(([id, p]) => ({ id, name: p.name, ready: p.ready }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 

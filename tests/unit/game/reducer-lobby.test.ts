@@ -12,7 +12,6 @@ describe('newRoomState', () => {
     const s = freshRoom();
     expect(s.meta).toEqual({
       hostId: HOST,
-      hostMode: 'moderating',
       status: 'lobby',
       sheriffOn: true,
       createdAt: CREATED_AT,
@@ -116,11 +115,6 @@ describe('host lobby actions', () => {
     expect(code(s, { type: 'removePlayer', actorId: HOST, playerId: 'nobody' })).toBe('unknown-player');
   });
 
-  it('setHostMode switches the mode', () => {
-    const s = step(freshRoom(), { type: 'setHostMode', actorId: HOST, hostMode: 'playing' });
-    expect(s.meta.hostMode).toBe('playing');
-  });
-
   it('configureDeck stores count, canonical specials and the Sheriff switch', () => {
     const s = step(freshRoom(), {
       type: 'configureDeck',
@@ -148,7 +142,6 @@ describe('host lobby actions', () => {
     const lobbyState = lobby({ players: 8 });
     const lobbyActions: Action[] = [
       { type: 'removePlayer', actorId: 'p01', playerId: 'p02' },
-      { type: 'setHostMode', actorId: 'p01', hostMode: 'playing' },
       { type: 'configureDeck', actorId: 'p01', playerCount: 8, specialRoles: [], sheriffOn: true },
       { type: 'deal', actorId: 'p01' },
     ];
@@ -171,7 +164,6 @@ describe('host lobby actions', () => {
 
   it('rejects lobby setup actions once dealt', () => {
     const s = step(lobby({ players: 8 }), { type: 'deal', actorId: HOST });
-    expect(code(s, { type: 'setHostMode', actorId: HOST, hostMode: 'playing' })).toBe('wrong-status');
     expect(code(s, { type: 'removePlayer', actorId: HOST, playerId: 'p01' })).toBe('wrong-status');
     expect(code(s, { type: 'setReady', actorId: 'p01', ready: false })).toBe('wrong-status');
     expect(code(s, { type: 'deal', actorId: HOST })).toBe('wrong-status');

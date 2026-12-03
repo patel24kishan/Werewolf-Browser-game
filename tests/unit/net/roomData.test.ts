@@ -41,7 +41,7 @@ describe('buildRoomState (untrusted data)', () => {
       '{"p1":{"name":" Asha ","ready":"yes","extra":1},"__proto__":{"name":"Evil"},"bad id":{"name":"X"},"p2":{"ready":true},"p3":{"name":""}}',
     );
     const state = buildRoomState({
-      meta: { hostId: 'h', status: 'night', hostMode: 'weird', sheriffOn: 'no' },
+      meta: { hostId: 'h', status: 'night', sheriffOn: 'no' },
       deck: { playerCount: 99, specialRoles: ['witch', 'witch', 'sheriff', 'nope', 'hunter'] },
       players,
       cards: { p1: { role: 'seer' }, p2: { role: 'sheriff' }, p3: 'seer' },
@@ -53,7 +53,7 @@ describe('buildRoomState (untrusted data)', () => {
       thief: { done: 'true', by: 'a/b', extra: 1 },
     });
     expect(state).toEqual({
-      meta: { hostId: 'h', hostMode: 'moderating', status: 'night', sheriffOn: true, createdAt: 0 },
+      meta: { hostId: 'h', status: 'night', sheriffOn: true, createdAt: 0 },
       deck: { playerCount: 8, specialRoles: ['witch', 'hunter'], werewolves: 2 },
       players: { p1: { name: 'Asha', ready: false, connected: false, alive: true } },
       cards: { p1: { role: 'seer' } },
@@ -226,7 +226,7 @@ describe('diffRoomState', () => {
 });
 
 describe('activity stamps (meta/lastActive, players/{id}/lastSeen)', () => {
-  const META = { hostId: HOST, hostMode: 'moderating', status: 'lobby', sheriffOn: true, createdAt: 5 };
+  const META = { hostId: HOST, status: 'lobby', sheriffOn: true, createdAt: 5 };
   const PLAYER = { name: 'Pat', ready: true, connected: false, alive: true };
 
   it('parses rooms with and without stamps to the same state', () => {
@@ -268,6 +268,6 @@ describe('activity stamps (meta/lastActive, players/{id}/lastSeen)', () => {
   it('encodes meta with the game fields only (creation), so it carries no stamp to overwrite', () => {
     const created = newRoomState(HOST, 7);
     if (!created.ok) throw new Error('setup');
-    expect(Object.keys(encodeMeta(created.state.meta)).sort()).toEqual(['createdAt', 'hostId', 'hostMode', 'sheriffOn', 'status']);
+    expect(Object.keys(encodeMeta(created.state.meta)).sort()).toEqual(['createdAt', 'hostId', 'sheriffOn', 'status']);
   });
 });

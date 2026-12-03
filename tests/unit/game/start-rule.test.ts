@@ -3,38 +3,25 @@ import { applyAction, checkStartRule, countedPlayerIds } from '@/game';
 import { HOST, ctx, lobby, playerIds, step } from './helpers';
 
 describe('start rule', () => {
-  it('passes with a moderating host when the count matches and all are Ready', () => {
+  it('passes when the count matches and all are Ready', () => {
     const s = lobby({ players: 8 });
     expect(checkStartRule(s)).toEqual({
       ok: true,
       required: 8,
       joined: 8,
       notReady: [],
-      hostNeedsName: false,
     });
   });
 
-  it('does not count a moderating host, even with a player record', () => {
+  it('never counts the host, even with a player record', () => {
     const s = lobby({ players: 8, hostJoins: true });
     expect(countedPlayerIds(s)).not.toContain(HOST);
     expect(checkStartRule(s).ok).toBe(true);
   });
 
-  it('counts a playing host without needing their Ready tick', () => {
-    const s = lobby({ players: 7, playerCount: 8, hostMode: 'playing', hostJoins: true });
-    expect(countedPlayerIds(s)).toContain(HOST);
-    expect(s.players[HOST].ready).toBe(false);
-    expect(checkStartRule(s)).toMatchObject({ ok: true, joined: 8 });
-  });
-
-  it('fails when a playing host makes the count one too many', () => {
-    const s = lobby({ players: 8, hostMode: 'playing', hostJoins: true });
-    expect(checkStartRule(s)).toMatchObject({ ok: false, joined: 9, required: 8 });
-  });
-
-  it('fails when a playing host has no name yet', () => {
-    const s = lobby({ players: 7, playerCount: 8, hostMode: 'playing' });
-    expect(checkStartRule(s)).toMatchObject({ ok: false, joined: 8, hostNeedsName: true });
+  it('does not let the host fill a missing seat: 7 players for a count of 8 cannot start', () => {
+    const s = lobby({ players: 7, playerCount: 8, hostJoins: true });
+    expect(checkStartRule(s)).toMatchObject({ ok: false, joined: 7, required: 8 });
   });
 
   it('fails when a player is not Ready and names them', () => {

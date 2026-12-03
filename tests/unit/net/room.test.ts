@@ -219,7 +219,10 @@ describe('room service', () => {
 
     // The new host can run the next game's setup; the old host no longer can.
     await ok(newHost.room, { type: 'configureDeck', playerCount: 5, specialRoles: [], sheriffOn: false });
-    expect(await hostRoom.dispatch({ type: 'setHostMode', hostMode: 'playing' })).toMatchObject({ ok: false, error: { code: 'not-host' } });
+    expect(await hostRoom.dispatch({ type: 'configureDeck', playerCount: 6, specialRoles: [], sheriffOn: false })).toMatchObject({
+      ok: false,
+      error: { code: 'not-host' },
+    });
   });
 
   it('survives malformed data without throwing', async () => {
@@ -290,7 +293,8 @@ describe('room service: activity stamps for the garbage collector', () => {
   it('leaves a host no-op unwritten: no stamp without a change', async () => {
     const { hostRoom, host } = await readyLobby();
     const before = host.rec.updates.length;
-    await ok(hostRoom, { type: 'setHostMode', hostMode: hostRoom.getView().state!.meta.hostMode });
+    const deck = hostRoom.getView().state!.deck;
+    await ok(hostRoom, { type: 'configureDeck', playerCount: deck.playerCount, specialRoles: [...deck.specialRoles], sheriffOn: true });
     expect(host.rec.updates.length).toBe(before);
   });
 
@@ -331,7 +335,7 @@ describe('room service: activity stamps for the garbage collector', () => {
     expect(typeof stored.meta.lastActive).toBe('number');
     for (const id of PLAYERS) expect(typeof stored.players[id].lastSeen).toBe('number');
     const view = await until(hostRoom, (v) => v.state?.meta.status === 'dealt');
-    expect(Object.keys(view.state!.meta).sort()).toEqual(['createdAt', 'hostId', 'hostMode', 'sheriffOn', 'status']);
+    expect(Object.keys(view.state!.meta).sort()).toEqual(['createdAt', 'hostId', 'sheriffOn', 'status']);
     expect(Object.keys(view.state!.players.p2).sort()).toEqual(['alive', 'connected', 'name', 'ready']);
   });
 
@@ -400,7 +404,7 @@ describe('room service: host presence flag (meta/hostOnline)', () => {
   it('reads hostOnline as null (unknown) when the room has no flag or is missing', async () => {
     const plain = client('p1', db).room('ZZZZ');
     expect((await plain.whenLoaded()).hostOnline).toBeNull();
-    await db.update({ 'rooms/ABCD/meta': { hostId: 'someone', hostMode: 'moderating', status: 'lobby', sheriffOn: true, createdAt: 1 } });
+    await db.update({ 'rooms/ABCD/meta': { hostId: 'someone', status: 'lobby', sheriffOn: true, createdAt: 1 } });
     const old = client('p2', db).room('ABCD');
     const view = await until(old, (v) => v.exists, 'old room');
     expect(view.hostOnline).toBeNull();
@@ -649,23 +653,9 @@ describe("room service: the Thief's first-night turn (B3)", () => {
     expect(await thief.room.dispatch({ type: 'thiefSwap', pick: 0 })).toMatchObject({ ok: false, error: { code: 'thief-turn-over' } });
   });
 
-  it("refuses the host swapping on the Thief's behalf, but a host holding the Thief swaps on its own phone", async () => {
+  it("refuses the host swapping on the Thief's behalf", async () => {
     const game = await thiefGame(['seer', 'werewolf']);
     await night(game);
     expect(await game.hostRoom.dispatch({ type: 'thiefSwap', pick: 0 })).toMatchObject({ ok: false, error: { code: 'not-thief' } });
-
-    // A playing host who holds the Thief card (the host already reads everything).
-    await db.update({ 'rooms/K7QX/cards/p1': { role: 'villager' }, 'rooms/K7QX/cards/host': { role: 'thief' } });
-    await until(game.hostRoom, (v) => v.state?.cards.host?.role === 'thief', 'host is the Thief');
-    const before = game.host.rec.updates.length;
-    await ok(game.hostRoom, { type: 'thiefSwap', pick: 1 });
-    expect(game.host.rec.updates.slice(before)).toEqual([
-      {
-        'rooms/K7QX/cards/host': { role: 'werewolf' },
-        'rooms/K7QX/thief/done': true,
-        'rooms/K7QX/thief/by': 'host',
-        'rooms/K7QX/meta/lastActive': SERVER_TIMESTAMP,
-      },
-    ]);
   });
 });

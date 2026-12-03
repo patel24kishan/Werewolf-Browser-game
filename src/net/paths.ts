@@ -52,7 +52,7 @@ export const PLAYER_FIELDS = ['name', 'ready', 'connected', 'alive'] as const;
 export type PlayerField = (typeof PLAYER_FIELDS)[number];
 
 /** Fields of `meta`. */
-export const META_FIELDS = ['hostId', 'hostMode', 'status', 'sheriffOn', 'createdAt'] as const;
+export const META_FIELDS = ['hostId', 'status', 'sheriffOn', 'createdAt'] as const;
 /** One field of `meta`. */
 export type MetaField = (typeof META_FIELDS)[number];
 

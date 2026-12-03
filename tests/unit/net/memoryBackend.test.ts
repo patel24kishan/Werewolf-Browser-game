@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { BackendError, MemoryBackend, GUEST_ID_STORAGE_KEY, SERVER_TIMESTAMP } from '@/net';
 import { TabPool, idGen, settle, uniqueChannel, waitFor } from '../../helpers/net';
 
-const META = { hostId: 'host', hostMode: 'moderating', status: 'lobby', sheriffOn: true, createdAt: 1 };
+const META = { hostId: 'host', status: 'lobby', sheriffOn: true, createdAt: 1 };
 
 let pool = new TabPool();
 afterEach(async () => {

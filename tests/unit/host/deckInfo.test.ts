@@ -84,11 +84,6 @@ describe('startStatus', () => {
     expect(s.label).toBe('Start — waiting for Name p03');
     expect(s.ready).toBe(4);
   });
-  it('asks the playing host for a name', () => {
-    const s = startStatus(lobby({ players: 4, playerCount: 5, hostMode: 'playing' }));
-    expect(s.enabled).toBe(false);
-    expect(s.label).toBe('Start — add your name first');
-  });
   it('says remove players when there are too many', () => {
     const s = startStatus(lobby({ players: 6, playerCount: 5 }));
     expect(s.label).toBe('Start — too many players: remove 1');
@@ -97,8 +92,8 @@ describe('startStatus', () => {
     const s = startStatus(lobby({ players: 5 }));
     expect(s).toMatchObject({ enabled: true, label: 'Start', joined: 5, ready: 5 });
   });
-  it('counts a playing host with a name as ready', () => {
-    const s = startStatus(lobby({ players: 4, playerCount: 5, hostMode: 'playing', hostJoins: true }));
-    expect(s.enabled).toBe(true);
+  it('never counts the host toward Joined or Ready, even with a player record', () => {
+    const s = startStatus(lobby({ players: 4, playerCount: 5, hostJoins: true }));
+    expect(s).toMatchObject({ enabled: false, joined: 4, ready: 4, required: 5 });
   });
 });

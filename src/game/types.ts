@@ -61,16 +61,12 @@ export interface CardMixRow {
 /** A guest id (Firebase Anonymous Auth uid). Must pass `isSafeId`. */
 export type PlayerId = string;
 
-/** Whether the host runs the dashboard (`moderating`) or is dealt a card (`playing`). */
-export type HostMode = 'moderating' | 'playing';
-
 /** Room lifecycle: lobby → dealt → night ⇄ day → over → lobby. */
 export type RoomStatus = 'lobby' | 'dealt' | 'night' | 'day' | 'over';
 
-/** `/rooms/{code}/meta` */
+/** `/rooms/{code}/meta`. The host only moderates: never dealt a card, never counted as a player. */
 export interface RoomMeta {
   readonly hostId: PlayerId;
-  readonly hostMode: HostMode;
   readonly status: RoomStatus;
   readonly sheriffOn: boolean;
   /** Milliseconds since the epoch, supplied by the caller (never read from a clock here). */
@@ -311,8 +307,6 @@ export interface StartCheck {
   readonly joined: number;
   /** Counted players (never the host) who have not tapped Ready, sorted. */
   readonly notReady: readonly PlayerId[];
-  /** True when the host is playing but has no player record (no name) yet. */
-  readonly hostNeedsName: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -347,11 +341,6 @@ export interface SetConnectedAction extends ActionBase {
 export interface RemovePlayerAction extends ActionBase {
   readonly type: 'removePlayer';
   readonly playerId: PlayerId;
-}
-/** Host switches between moderating and playing (lobby only). */
-export interface SetHostModeAction extends ActionBase {
-  readonly type: 'setHostMode';
-  readonly hostMode: HostMode;
 }
 /** Host chooses player count, special roles, the Werewolf count and the Sheriff switch (lobby only). */
 export interface ConfigureDeckAction extends ActionBase {
@@ -415,7 +404,6 @@ export type Action =
   | SetReadyAction
   | SetConnectedAction
   | RemovePlayerAction
-  | SetHostModeAction
   | ConfigureDeckAction
   | DealAction
   | AssignSheriffAction

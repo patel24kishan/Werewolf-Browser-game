@@ -3,7 +3,7 @@
  * Source: `design/companion-flow.md` ("Start rule") and `plan.md` feature 2.
  */
 import { fail } from './errors';
-import { compareOrdinal, getOwnRecord, hasOwn, isSafeId, safeKeys } from './ids';
+import { compareOrdinal, getOwnRecord, isSafeId, safeKeys } from './ids';
 import { DEFAULT_PLAYER_COUNT, DEFAULT_SHERIFF_ON, suggestedWerewolves } from './rules';
 import type { DealtRoleId, NightState, PlayerId, RoomState, RoomStatus, StartCheck, StateResult, ThiefState, WitchState } from './types';
 
@@ -79,7 +79,7 @@ export function newRoomState(hostId: PlayerId, createdAt: number): StateResult {
   return {
     ok: true,
     state: {
-      meta: { hostId, hostMode: 'moderating', status: 'lobby', sheriffOn: DEFAULT_SHERIFF_ON, createdAt },
+      meta: { hostId, status: 'lobby', sheriffOn: DEFAULT_SHERIFF_ON, createdAt },
       deck: { playerCount: DEFAULT_PLAYER_COUNT, specialRoles: [], werewolves: suggestedWerewolves(DEFAULT_PLAYER_COUNT) },
       players: {},
       ...freshGameFields(),
@@ -88,43 +88,32 @@ export function newRoomState(hostId: PlayerId, createdAt: number): StateResult {
 }
 
 /**
- * The ids that count toward the deal, sorted ordinally:
- * every player record except the host's, plus the host when the host is playing.
- * A moderating host is never counted, even if they have a player record.
- * A playing host is always counted (treated as present, whether or not they
- * have a record yet — `checkStartRule` then reports `hostNeedsName`).
+ * The ids that count toward the deal, sorted ordinally: every player record
+ * except the host's. The host only moderates, so it is never counted, even if
+ * it has a player record (a player who was handed the host role keeps theirs).
  */
 export function countedPlayerIds(state: RoomState): PlayerId[] {
   const hostId = state.meta.hostId;
-  const ids = safeKeys(state.players).filter((id) => id !== hostId);
-  if (state.meta.hostMode === 'playing') ids.push(hostId);
-  return ids.sort(compareOrdinal);
+  return safeKeys(state.players)
+    .filter((id) => id !== hostId)
+    .sort(compareOrdinal);
 }
 
 /**
  * The start rule: the host may deal only when the number of counted players
  * equals `deck.playerCount` and every counted player is Ready.
  *
- * - A moderating host is not counted.
- * - A playing host is counted and does not need to tap Ready (pressing Start is
- *   their ready), but must have a player record so they have a name.
+ * - The host is never counted (see `countedPlayerIds`).
  * - `connected` is not checked: a phone that briefly dropped still counts.
  */
 export function checkStartRule(state: RoomState): StartCheck {
-  const hostId = state.meta.hostId;
   const counted = countedPlayerIds(state);
-  const notReady = counted.filter((id) => {
-    if (id === hostId) return false;
-    const record = getOwnRecord(state.players, id);
-    return record === undefined || record.ready !== true;
-  });
-  const hostNeedsName = state.meta.hostMode === 'playing' && !hasOwn(state.players, hostId);
+  const notReady = counted.filter((id) => getOwnRecord(state.players, id)?.ready !== true);
   const required = state.deck.playerCount;
   return {
-    ok: counted.length === required && notReady.length === 0 && !hostNeedsName,
+    ok: counted.length === required && notReady.length === 0,
     required,
     joined: counted.length,
     notReady,
-    hostNeedsName,
   };
 }

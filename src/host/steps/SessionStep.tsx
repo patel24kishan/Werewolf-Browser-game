@@ -1,31 +1,21 @@
 'use client';
 import { QRCodeSVG } from 'qrcode.react';
 import { useState } from 'react';
-import type { HostMode } from '@/game';
 import { joinUrl } from '@/net';
 import { HelpButton } from '@/guide/HelpButton';
-import { Button, PageShell, TextField, TopBar } from '@/ui/components';
+import { Button, PageShell, TopBar } from '@/ui/components';
 
 export interface SessionStepProps {
   code: string;
   origin: string;
-  hostMode: HostMode;
-  /** True when the host already has a player record (a name). */
-  hostHasName: boolean;
-  onHostMode: (mode: HostMode) => void;
-  /** Called with the typed name; resolves with an error message, or null to go on. */
-  onNext: (name: string) => Promise<string | null>;
+  onNext: () => void;
   onBack: () => void;
 }
 
-/** Step 1: the code, the QR, sharing, and Moderating / Playing. */
-export function SessionStep({ code, origin, hostMode, hostHasName, onHostMode, onNext, onBack }: SessionStepProps) {
+/** Step 1: the code, the QR and sharing. The host only moderates: no card, not counted as a player. */
+export function SessionStep({ code, origin, onNext, onBack }: SessionStepProps) {
   const url = joinUrl(code, origin);
-  const [name, setName] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [shareNote, setShareNote] = useState<string | null>(null);
-  const needsName = hostMode === 'playing' && !hostHasName;
 
   async function share() {
     setShareNote(null);
@@ -49,21 +39,10 @@ export function SessionStep({ code, origin, hostMode, hostHasName, onHostMode, o
     }
   }
 
-  async function next() {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      setError(await onNext(name));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <PageShell
       footer={
-        <Button busy={busy} busyLabel="One moment…" onClick={() => void next()}>
+        <Button onClick={onNext}>
           Next: choose players &amp; cards
         </Button>
       }
@@ -89,39 +68,7 @@ export function SessionStep({ code, origin, hostMode, hostHasName, onHostMode, o
           {shareNote}
         </p>
       </div>
-      <fieldset className="fieldset">
-        <legend className="fieldset__legend">This game, I am…</legend>
-        <div className="choice-grid">
-          {(
-            [
-              ['moderating', 'Moderating', 'No card. I see every role and narrate.'],
-              ['playing', 'Playing', 'I get a card like everyone else.'],
-            ] as const
-          ).map(([value, title, text]) => (
-            <label key={value} className={hostMode === value ? 'choice choice--on' : 'choice'}>
-              <span className="choice__head">
-                <input type="radio" name="hostmode" value={value} checked={hostMode === value} onChange={() => onHostMode(value)} />
-                {title}
-              </span>
-              <span className="choice__text">{text}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      {needsName ? (
-        <TextField
-          label="Your name"
-          value={name}
-          autoComplete="off"
-          error={error}
-          helper="Shown to the other players."
-          onChange={(e) => setName(e.target.value)}
-        />
-      ) : error ? (
-        <p className="notice" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <p className="caption center">You moderate this game: no card for you. You see every role and narrate.</p>
     </PageShell>
   );
 }
