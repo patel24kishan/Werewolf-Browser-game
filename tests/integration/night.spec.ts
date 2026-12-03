@@ -95,14 +95,11 @@ test('night: toggle, confirm, undo, confirm, reveal; only the victim sees the at
 
   await host.getByRole('button', { name: 'Reveal' }).click();
 
-  // A1: every phone counts down 3, 2, 1 and then names the victim; the victim's
-  // attack (and its vibration) waits until that countdown is closed.
-  for (const p of [farah, ...bystanders]) {
-    await expect(p.getByRole('dialog').getByText('Killed tonight')).toBeVisible({ timeout: 8000 });
-    await expect(p.getByRole('dialog').getByText('Farah')).toBeVisible();
-  }
+  // A1 + playtest #12: every phone counts down 3, 2, 1, then goes straight to its
+  // own screen (no list of names). The victim's attack waits for the countdown.
+  await expect(farah.getByRole('dialog', { name: 'Dawn: the night is revealed' })).toBeVisible({ timeout: 5000 });
   expect(await vibrations(farah)).toBe(0);
-  await farah.getByRole('dialog').getByRole('button', { name: 'Continue' }).click();
+  for (const p of [farah, ...bystanders]) await expect(p.getByRole('dialog')).toHaveCount(0, { timeout: 8000 });
 
   await expect(farah.getByRole('heading', { name: 'The wolves got you' })).toBeVisible();
   await expect.poll(() => vibrations(farah)).toBe(1);

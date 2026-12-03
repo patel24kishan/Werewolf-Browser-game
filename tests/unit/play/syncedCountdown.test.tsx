@@ -8,17 +8,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SyncedCountdown } from '@/ui/SyncedCountdown';
 import {
   MAX_START_AHEAD_MS,
-  REVEAL_COUNTDOWN,
   countdownAt,
   countdownLengthMs,
   useSyncedCountdown,
   type CountdownPhase,
+  type CountdownTiming,
   type SyncedCountdownOptions,
 } from '@/ui/useSyncedCountdown';
 
 /** The server time of the reveal. */
 const AT = 1_700_000_000_000;
-const { leadInMs: LEAD, stepMs: STEP, resultMs: RESULT } = REVEAL_COUNTDOWN;
+/** A countdown with a result phase, to test that part of the component on its own. */
+const TIMING: CountdownTiming = { leadInMs: 500, stepMs: 1000, from: 3, resultMs: 6000 };
+const { leadInMs: LEAD, stepMs: STEP, resultMs: RESULT } = TIMING;
 
 function label(phase: CountdownPhase): string {
   return phase.kind === 'count' ? String(phase.value) : phase.kind;
@@ -41,7 +43,7 @@ function wait(ms: number): void {
 
 /** Renders the hook's phase as text, so a test can read it. */
 function Probe({ startAt, testId, ...options }: SyncedCountdownOptions & { startAt: number | null; testId: string }) {
-  return <span data-testid={testId}>{label(useSyncedCountdown(startAt, options))}</span>;
+  return <span data-testid={testId}>{label(useSyncedCountdown(startAt, { timing: TIMING, ...options }))}</span>;
 }
 const shown = (testId: string) => screen.getByTestId(testId).textContent;
 
@@ -56,7 +58,7 @@ afterEach(() => {
 
 describe('countdownAt (the timeline)', () => {
   it('runs lead-in, 3, 2, 1, result, done at the right server times', () => {
-    const at = (ms: number) => label(countdownAt(AT + ms, AT, REVEAL_COUNTDOWN).phase);
+    const at = (ms: number) => label(countdownAt(AT + ms, AT, TIMING).phase);
     expect(at(0)).toBe('lead');
     expect(at(LEAD - 1)).toBe('lead');
     expect(at(LEAD)).toBe('3');
@@ -66,18 +68,18 @@ describe('countdownAt (the timeline)', () => {
     expect(at(LEAD + 3 * STEP)).toBe('result');
     expect(at(LEAD + 3 * STEP + RESULT - 1)).toBe('result');
     expect(at(LEAD + 3 * STEP + RESULT)).toBe('done');
-    expect(countdownLengthMs(REVEAL_COUNTDOWN)).toBe(LEAD + 3 * STEP + RESULT);
+    expect(countdownLengthMs(TIMING)).toBe(LEAD + 3 * STEP + RESULT);
   });
 
   it('names the next change, and none once done', () => {
-    expect(countdownAt(AT + LEAD + 10, AT, REVEAL_COUNTDOWN).nextAt).toBe(AT + LEAD + STEP);
-    expect(countdownAt(AT + 99_999, AT, REVEAL_COUNTDOWN).nextAt).toBeNull();
+    expect(countdownAt(AT + LEAD + 10, AT, TIMING).nextAt).toBe(AT + LEAD + STEP);
+    expect(countdownAt(AT + 99_999, AT, TIMING).nextAt).toBeNull();
   });
 
   it('waits through a short wait before the start, but ignores a start far ahead or a broken time', () => {
-    expect(label(countdownAt(AT - 1000, AT, REVEAL_COUNTDOWN).phase)).toBe('lead');
-    expect(label(countdownAt(AT - MAX_START_AHEAD_MS - 1, AT, REVEAL_COUNTDOWN).phase)).toBe('idle');
-    expect(label(countdownAt(Number.NaN, AT, REVEAL_COUNTDOWN).phase)).toBe('idle');
+    expect(label(countdownAt(AT - 1000, AT, TIMING).phase)).toBe('lead');
+    expect(label(countdownAt(AT - MAX_START_AHEAD_MS - 1, AT, TIMING).phase)).toBe('idle');
+    expect(label(countdownAt(Number.NaN, AT, TIMING).phase)).toBe('idle');
   });
 });
 
@@ -142,7 +144,7 @@ describe('useSyncedCountdown', () => {
   });
 
   it('renders done straight away for a phone that mounts after the window', () => {
-    vi.setSystemTime(AT + countdownLengthMs(REVEAL_COUNTDOWN) + 1);
+    vi.setSystemTime(AT + countdownLengthMs(TIMING) + 1);
     render(<Probe testId="late" startAt={AT} />);
     expect(shown('late')).toBe('done');
     wait(10_000);
@@ -169,7 +171,7 @@ describe('useSyncedCountdown', () => {
 describe('<SyncedCountdown>', () => {
   function mount(startAt: number | null, under = vi.fn((covered: boolean) => <p>{covered ? 'covered' : 'my screen'}</p>)) {
     const utils = render(
-      <SyncedCountdown startAt={startAt} label="Dawn" result={<h2>Killed tonight</h2>}>
+      <SyncedCountdown startAt={startAt} label="Dawn" timing={TIMING} result={<h2>Killed tonight</h2>}>
         {under}
       </SyncedCountdown>,
     );
@@ -226,7 +228,7 @@ describe('<SyncedCountdown>', () => {
   });
 
   it('shows nothing extra for a phone that loads after the window', () => {
-    vi.setSystemTime(AT + countdownLengthMs(REVEAL_COUNTDOWN));
+    vi.setSystemTime(AT + countdownLengthMs(TIMING));
     const { under } = mount(AT);
     expect(overlay()).toBeNull();
     expect(under).not.toHaveBeenCalledWith(true);

@@ -2191,24 +2191,6 @@ a:hover {
     opacity: 1;
   }
 }
-.countdown__title {
-  font-family: var(--font-heading);
-  font-weight: 700;
-  font-size: 28px;
-  line-height: 1.2;
-  color: var(--gold);
-}
-.countdown__names {
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 24px;
-  font-weight: 700;
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
 .countdown__actions {
   width: 100%;
   max-width: 400px;

@@ -38,10 +38,11 @@ export interface CountdownTiming {
 }
 
 /**
- * The reveal countdown (A1): 0.5 s lead-in, 3-2-1 one second each, then the
- * result for 6 s (or until the player taps Continue).
+ * The reveal countdown (A1): 0.5 s lead-in, 3-2-1 one second each, then
+ * straight to each phone's own screen (no result phase, no list of names):
+ * a victim's killed card with its attack, everyone else's own card.
  */
-export const REVEAL_COUNTDOWN: CountdownTiming = { leadInMs: 500, stepMs: 1000, from: 3, resultMs: 6000 };
+export const REVEAL_COUNTDOWN: CountdownTiming = { leadInMs: 500, stepMs: 1000, from: 3, resultMs: 0 };
 
 /**
  * The deal countdown (A2): the same 0.5 s lead-in and 3-2-1, then straight to

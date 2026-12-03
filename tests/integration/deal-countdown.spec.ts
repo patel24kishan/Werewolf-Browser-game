@@ -216,7 +216,7 @@ test('the reveal countdown and the deal countdown never show together', async ({
   }
   await host.getByRole('button', { name: 'Reveal' }).click();
   for (const p of players) {
-    await expect(p.getByRole('dialog', { name: REVEAL }).getByText('Everyone survived the night')).toBeVisible({ timeout: 8000 });
+    await expect(p.getByRole('dialog', { name: REVEAL })).toBeVisible({ timeout: 8000 });
     await expect(dealDialog(p)).toHaveCount(0);
   }
   for (const p of players) {
@@ -255,7 +255,7 @@ test('the reveal countdown and the deal countdown never show together', async ({
     setTimeout(() => ch.close(), 1000);
   }, code);
   for (const p of players) {
-    await expect(p.getByRole('dialog', { name: REVEAL }).getByText('Everyone survived the night')).toBeVisible({ timeout: 8000 });
+    await expect(p.getByRole('dialog', { name: REVEAL })).toBeVisible({ timeout: 8000 });
     await expect(dealDialog(p)).toHaveCount(0);
   }
   for (const p of players) {

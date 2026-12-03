@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 /**
- * Bugfix A1 on /play: when the host reveals, every player's screen goes black,
- * counts 3, 2, 1, then names who was killed (names only, never roles) or says
- * nobody died. The victim's attack plays only after the countdown is closed.
+ * Bugfix A1 on /play: when the host reveals, every player's screen goes black
+ * and counts 3, 2, 1. Playtest #12: then no list of names; each phone goes
+ * straight to its own screen: the victim's killed card (its attack plays only
+ * after the countdown is closed), everyone else's own card.
  * A phone that opens after the countdown window shows nothing extra.
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ROLES, type RoomState } from '@/game';
+import type { RoomState } from '@/game';
 import type { UseRoomResult } from '@/ui/useRoom';
-import { KILLED_TITLE, NO_DEATHS_TEXT } from '@/play/RevealCountdown';
 import { seenKey } from '@/play/attackEffects';
 import { REVEAL_COUNTDOWN, countdownLengthMs } from '@/ui/useSyncedCountdown';
 import { HOST, ctx, dealtGame, step } from '../game/helpers';
@@ -25,7 +25,7 @@ const { PlayScreen } = await import('@/play/PlayScreen');
 
 /** Server time of the reveal. */
 const AT = 1_700_000_000_000;
-const { leadInMs: LEAD, stepMs: STEP, resultMs: RESULT } = REVEAL_COUNTDOWN;
+const { leadInMs: LEAD, stepMs: STEP } = REVEAL_COUNTDOWN;
 const COUNT_END = LEAD + 3 * STEP;
 
 /** A dealt game revealed at `AT` with `kills` dead (no Sheriff, so everyone sees their role card). */
@@ -68,7 +68,7 @@ afterEach(() => {
 });
 
 describe('reveal countdown on /play (A1)', () => {
-  it('shows a non-victim the countdown, then the victims by name only, then their own screen', () => {
+  it('shows a non-victim the countdown, then straight back to their own card: no names', () => {
     const state = revealed(['p02', 'p04']);
     vi.setSystemTime(AT + 150); // the record arrived 150 ms after the reveal
     show(state, 'p01', 0);
@@ -82,57 +82,44 @@ describe('reveal countdown on /play (A1)', () => {
     wait(STEP);
     expect(number()).toBe('1');
     wait(STEP);
-    const dialog = overlay()!;
-    expect(dialog.textContent).toContain(KILLED_TITLE);
-    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Name p02', 'Name p04']);
-    // Names only: no role name anywhere in the overlay.
-    for (const role of Object.values(ROLES)) expect(dialog.textContent).not.toContain(role.name);
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(overlay()).toBeNull();
     expect(screen.getByText('Your card has arrived', { selector: 'h1' })).toBeTruthy();
+    // No list of who was killed anywhere on a survivor's phone.
+    expect(screen.queryByText('Name p02')).toBeNull();
+    expect(screen.queryByText('Name p04')).toBeNull();
+    expect(screen.queryByText('Killed tonight')).toBeNull();
     expect(vibrate).not.toHaveBeenCalled(); // not a victim
   });
 
-  it('says everyone survived when nobody died', () => {
+  it('goes straight back to the card when nobody died, with no message', () => {
     vi.setSystemTime(AT + COUNT_END);
     show(revealed([]), 'p01', 0);
     render(<PlayScreen />);
-    expect(overlay()!.querySelector('[aria-live="polite"]')!.textContent).toBe(NO_DEATHS_TEXT);
-    expect(screen.queryByText(KILLED_TITLE)).toBeNull();
+    expect(overlay()).toBeNull();
+    expect(screen.getByText('Your card has arrived', { selector: 'h1' })).toBeTruthy();
+    expect(screen.queryByText('Everyone survived the night')).toBeNull();
   });
 
-  it("plays the victim's attack only after the countdown, never during or before it", () => {
+  it("shows the victim its killed card as the countdown ends, never during or before it", () => {
     vi.setSystemTime(AT + 100);
     show(revealed(['p01']), 'p01', 0);
     const { container } = render(<PlayScreen />);
     // The dead screen is already underneath, but the attack waits.
-    const end = COUNT_END + RESULT;
-    // Every 100 ms from the lead-in to 1 ms before the result ends: no attack yet.
-    for (let t = 100; t < end - 1; ) {
+    // Every 100 ms from the lead-in to 1 ms before the numbers end: no attack yet.
+    for (let t = 100; t < COUNT_END - 1; ) {
       expect(vibrate, `at +${t}`).not.toHaveBeenCalled();
       expect(container.querySelector('.attack-flash'), `at +${t}`).toBeNull();
-      const next = Math.min(t + 100, end - 1);
+      const next = Math.min(t + 100, COUNT_END - 1);
       wait(next - t);
       t = next;
     }
     expect(overlay()).not.toBeNull();
-    expect(overlay()!.textContent).toContain('Name p01'); // the victim sees its own name too
     expect(vibrate).not.toHaveBeenCalled();
-    wait(1); // the result time runs out
+    wait(1); // the numbers end
     expect(overlay()).toBeNull();
     expect(vibrate).toHaveBeenCalledTimes(1);
     expect(container.querySelector('.attack-flash')).not.toBeNull();
     expect(screen.getByText('The wolves got you')).toBeTruthy();
-  });
-
-  it('plays the attack as soon as the victim taps Continue', () => {
-    vi.setSystemTime(AT + COUNT_END);
-    show(revealed(['p01']), 'p01', 0);
-    const { container } = render(<PlayScreen />);
-    expect(vibrate).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(vibrate).toHaveBeenCalledTimes(1);
-    expect(container.querySelector('.attack-flash')).not.toBeNull();
   });
 
   it('times the countdown with the server clock offset', () => {

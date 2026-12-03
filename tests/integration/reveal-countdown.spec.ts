@@ -1,20 +1,19 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { dealCountdownDone, joinAs, newPhone, saveEvidence, vibrations } from '../helpers/phone';
-import roles from '../../src/game/data/roles.json';
 
 /**
  * Bugfix A1: the synced reveal countdown. When the host taps Reveal every
- * player's phone goes black, counts 3, 2, 1 in step, then shows who was killed
- * (names only) or "Everyone survived the night". night.spec.ts covers the basic
- * one-victim path (Continue, then the victim's attack); this spec covers sync,
- * no deaths, two victims, reduced motion and a late phone.
+ * player's phone goes black and counts 3, 2, 1 in step. Playtest #12: then no
+ * list of names; the overlay closes and each phone shows its own screen: a
+ * victim's killed card (with its attack), everyone else's own card.
+ * night.spec.ts covers the basic one-victim path; this spec covers sync, no
+ * deaths, two victims, reduced motion and a late phone.
  */
 
 const EVIDENCE = 'production/qa/evidence/anim-a1';
-const ROLE_NAMES = [...Object.values(roles).map((r) => r.name), 'Villager'];
 const LABEL = 'Dawn: the night is revealed';
-/** 0.5 s lead-in + 3 × 1 s numbers + 6 s result (REVEAL_COUNTDOWN). */
-const WINDOW_MS = 9500;
+/** 0.5 s lead-in + 3 × 1 s numbers, no result phase (REVEAL_COUNTDOWN). */
+const WINDOW_MS = 3500;
 
 /** Every page records navigator.vibrate calls instead of buzzing (as in night.spec.ts). */
 async function stubVibrate(context: BrowserContext): Promise<void> {
@@ -72,7 +71,7 @@ async function lockNight(host: Page, victims: string[]): Promise<void> {
 
 const overlay = (p: Page) => p.getByRole('dialog', { name: LABEL });
 
-/** What the countdown shows right now: none, lead, 3, 2, 1, result or done. */
+/** What the countdown shows right now: none, lead, 3, 2, 1 (or another phase name). */
 const sample = (p: Page) =>
   p.evaluate(() => {
     const el = document.querySelector('[data-testid="synced-countdown"]');
@@ -82,20 +81,26 @@ const sample = (p: Page) =>
     return el.querySelector('.countdown__num')?.textContent?.trim() ?? '?';
   });
 
-/** none and the black lead-in are both "not counting yet". */
-const STEP: Record<string, number> = { none: 0, lead: 0, '3': 1, '2': 2, '1': 3, result: 4 };
+/** none and the black lead-in are both "not counting yet"; closed = gone after the numbers. */
+const STEP: Record<string, number> = { none: 0, lead: 0, '3': 1, '2': 2, '1': 3, closed: 4 };
 
 /**
- * Samples `pages` together every ~100 ms until each shows the result (or
- * `maxMs` passes). Returns one row per sample, one value per page.
+ * Samples `pages` together every ~100 ms until each has counted and closed (or
+ * `maxMs` passes). Returns one row per sample, one value per page; a page with
+ * no overlay after it has shown a number reads "closed".
  */
 async function sampleTogether(pages: Page[], maxMs = 8000): Promise<string[][]> {
   const rows: string[][] = [];
+  const counted = pages.map(() => false);
   const start = Date.now();
   while (Date.now() - start < maxMs) {
-    const row = await Promise.all(pages.map(sample));
+    const raw = await Promise.all(pages.map(sample));
+    const row = raw.map((v, i) => {
+      if (v in STEP && STEP[v] > 0) counted[i] = true;
+      return v === 'none' && counted[i] ? 'closed' : v;
+    });
     rows.push(row);
-    if (row.every((v) => v === 'result')) break;
+    if (row.every((v) => v === 'closed')) break;
     await new Promise((r) => setTimeout(r, 100));
   }
   return rows;
@@ -124,7 +129,7 @@ async function watchForOverlay(p: Page): Promise<() => Promise<boolean>> {
   return () => p.evaluate(() => (window as unknown as { __countdownSeen: boolean }).__countdownSeen);
 }
 
-test('two phones show the same number at the same time: 3, 2, 1, then the result', async ({ context }) => {
+test('two phones show the same number at the same time: 3, 2, 1, then both close', async ({ context }) => {
   const { host, phones } = await dealtGame(context);
   await lockNight(host, ['Farah']);
   const pair = [phones.Asha, phones.Farah];
@@ -136,36 +141,30 @@ test('two phones show the same number at the same time: 3, 2, 1, then the result
     expect(row.every((v) => v in STEP), `unexpected value in ${JSON.stringify(row)}`).toBe(true);
     expect(Math.abs(STEP[row[0]] - STEP[row[1]]), `phones out of step: ${JSON.stringify(row)}`).toBeLessThanOrEqual(1);
   }
-  // Each phone went through every number in order (never back, never skipping), then the result.
-  expect(sequence(rows, 0)).toEqual(['3', '2', '1', 'result']);
-  expect(sequence(rows, 1)).toEqual(['3', '2', '1', 'result']);
-  for (const p of pair) await expect(overlay(p).getByText('Farah')).toBeVisible();
+  // Each phone went through every number in order (never back, never skipping), then closed: no result screen.
+  expect(sequence(rows, 0)).toEqual(['3', '2', '1', 'closed']);
+  expect(sequence(rows, 1)).toEqual(['3', '2', '1', 'closed']);
+  await expect(phones.Farah.getByRole('heading', { name: 'The wolves got you' })).toBeVisible();
+  await expect(phones.Asha.getByRole('heading', { name: 'Your card has arrived' })).toBeVisible();
+  await expect(phones.Asha.getByText('Farah', { exact: true })).toHaveCount(0);
 });
 
-test('no deaths: every phone shows "Everyone survived the night" and nobody vibrates', async ({ context }) => {
+test('no deaths: every phone goes straight back to its card, no message, nobody vibrates', async ({ context }) => {
   const { host, phones } = await dealtGame(context);
   await lockNight(host, []);
   const hostSaw = await watchForOverlay(host);
 
   await host.getByRole('button', { name: 'Reveal' }).click();
-  for (const p of Object.values(phones)) {
-    await expect(overlay(p).getByText('Everyone survived the night')).toBeVisible({ timeout: 8000 });
-    await expect(overlay(p).getByText('Killed tonight')).toHaveCount(0);
-  }
-  await phones.Asha.waitForTimeout(300); // let the result fade in
-  await saveEvidence(phones.Asha, `${EVIDENCE}/result-nobody.png`);
-
-  // Close it (Continue on one phone, Escape on another, the rest time out) and check nobody buzzed.
-  await overlay(phones.Asha).getByRole('button', { name: 'Continue' }).click();
-  await overlay(phones.Ben).press('Escape');
-  for (const p of [phones.Asha, phones.Ben]) await expect(overlay(p)).toHaveCount(0);
+  await expect(overlay(phones.Asha)).toBeVisible({ timeout: 5000 });
   for (const p of Object.values(phones)) await expect(overlay(p)).toHaveCount(0, { timeout: 8000 });
-  await phones.Asha.waitForTimeout(1500);
   for (const p of Object.values(phones)) {
     await expect(p.getByRole('heading', { name: 'Your card has arrived' })).toBeVisible();
+    await expect(p.getByText('Everyone survived the night')).toHaveCount(0);
     await expect(p.getByText('The wolves got you')).toHaveCount(0);
     expect(await vibrations(p)).toBe(0);
   }
+  await phones.Asha.waitForTimeout(300);
+  await saveEvidence(phones.Asha, `${EVIDENCE}/after-reveal-nobody.png`);
 
   // The host's dashboard never showed the countdown.
   await expect(host.getByRole('heading', { name: 'Day', exact: true })).toBeVisible();
@@ -173,7 +172,7 @@ test('no deaths: every phone shows "Everyone survived the night" and nobody vibr
   await expect(overlay(host)).toHaveCount(0);
 });
 
-test('two victims: both names on every phone, never a role', async ({ context }) => {
+test('two victims: each sees its killed card, everyone else its own card, no names anywhere', async ({ context }) => {
   const { host, phones } = await dealtGame(context);
   await lockNight(host, ['Ben', 'Dev']);
   const hostSaw = await watchForOverlay(host);
@@ -186,44 +185,41 @@ test('two victims: both names on every phone, never a role', async ({ context })
   await asha.waitForTimeout(250); // past the pulse's fade-in, still well inside the 1 s of "3"
   await saveEvidence(asha, `${EVIDENCE}/countdown-3.png`);
 
-  for (const p of Object.values(phones)) {
-    const dialog = overlay(p);
-    await expect(dialog.getByText('Killed tonight')).toBeVisible({ timeout: 8000 });
-    await expect(dialog.getByText('Ben', { exact: true })).toBeVisible();
-    await expect(dialog.getByText('Dev', { exact: true })).toBeVisible();
-    await expect(dialog.getByRole('listitem')).toHaveCount(2);
-    const text = await dialog.innerText();
-    for (const role of ROLE_NAMES) expect(text, `role "${role}" in the overlay`).not.toContain(role);
-    // Nobody's attack (or vibration) starts while the countdown covers the screen.
-    expect(await vibrations(p)).toBe(0);
-  }
-  await asha.waitForTimeout(300);
-  await saveEvidence(asha, `${EVIDENCE}/result-killed.png`);
-
-  // The victims' attacks start once they close it.
+  // Nobody's attack (or vibration) starts while the countdown covers the screen.
   for (const v of [phones.Ben, phones.Dev]) {
-    await overlay(v).getByRole('button', { name: 'Continue' }).click();
+    if ((await overlay(v).count()) > 0) expect(await vibrations(v)).toBe(0);
+  }
+  for (const p of Object.values(phones)) await expect(overlay(p)).toHaveCount(0, { timeout: 8000 });
+
+  for (const v of [phones.Ben, phones.Dev]) {
     await expect(v.getByRole('heading', { name: 'The wolves got you' })).toBeVisible();
     await expect.poll(() => vibrations(v)).toBe(1);
   }
+  for (const p of [phones.Asha, phones['Chloé'], phones.Farah]) {
+    await expect(p.getByRole('heading', { name: 'Your card has arrived' })).toBeVisible();
+    await expect(p.getByText('Ben', { exact: true })).toHaveCount(0);
+    await expect(p.getByText('Dev', { exact: true })).toHaveCount(0);
+    await expect(p.getByText('Killed tonight')).toHaveCount(0);
+    expect(await vibrations(p)).toBe(0);
+  }
+  await phones.Ben.waitForTimeout(1600);
+  await saveEvidence(phones.Ben, `${EVIDENCE}/after-reveal-victim.png`);
+  await saveEvidence(asha, `${EVIDENCE}/after-reveal-survivor.png`);
   expect(await hostSaw()).toBe(false);
   await expect(host.getByRole('heading', { name: 'Day', exact: true })).toBeVisible();
 });
 
-test('reduced motion: the numbers and the result still show', async ({ context }) => {
+test('reduced motion: the numbers still show, then the killed card', async ({ context }) => {
   const { host, phones } = await dealtGame(context);
   const chloe = phones['Chloé'];
   await chloe.emulateMedia({ reducedMotion: 'reduce' });
-  await lockNight(host, ['Asha']);
+  await lockNight(host, ['Chloé']);
 
   await host.getByRole('button', { name: 'Reveal' }).click();
+  await expect(overlay(chloe)).toHaveAttribute('data-motion', 'reduced', { timeout: 5000 });
   const rows = await sampleTogether([chloe]);
-  expect(sequence(rows, 0)).toEqual(['3', '2', '1', 'result']);
-  const dialog = overlay(chloe);
-  await expect(dialog).toHaveAttribute('data-motion', 'reduced');
-  await expect(dialog.getByText('Killed tonight')).toBeVisible();
-  await expect(dialog.getByText('Asha', { exact: true })).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Continue' })).toBeVisible();
+  expect(sequence(rows, 0)).toEqual(['3', '2', '1', 'closed']);
+  await expect(chloe.getByRole('heading', { name: 'The wolves got you' })).toBeVisible();
 });
 
 test('a phone that loads after the countdown sees no overlay, only its normal screen', async ({ context }) => {
