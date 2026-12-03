@@ -128,12 +128,19 @@ export type Potion = 'heal' | 'poison';
  * host and by the player who holds the Thief card; written by the host or, for
  * its own turn only, by the Thief (see `database.rules.json`).
  *
- * The turn is open while the room is in its first night (`status === 'night'`
- * and `done` is false). It closes when the Thief chooses (takes a spare or
- * keeps the Thief card) or when the host reveals the first night.
+ * The turn is open while the room is in its first night (`status === 'night'`),
+ * the host has called the Thief (`open`, playtest #6) and `done` is false. It
+ * closes when the Thief takes a spare card (playtest 6a: there is no "keep")
+ * or when the host reveals the first night.
  */
 export interface ThiefState {
-  /** True once the Thief's turn is over (they chose, or the first night was revealed). */
+  /**
+   * True once the host has called the Thief during the first night (playtest
+   * #6). Until then the Thief's phone shows nothing of the turn and may not
+   * read the spare cards. Host-only write; it stays true until the next deal.
+   */
+  readonly open: boolean;
+  /** True once the Thief's turn is over (they took a spare, or the first night was revealed). */
   readonly done: boolean;
   /**
    * Who took a spare card (so the host's dashboard can say "swapped from the
@@ -142,8 +149,8 @@ export interface ThiefState {
   readonly by: PlayerId | null;
 }
 
-/** The Thief's choice: take spare 0 or 1, or keep the Thief card. */
-export type ThiefPick = 0 | 1 | 'keep';
+/** The Thief's choice: take spare 0 or 1. Keeping the Thief card is not allowed (playtest 6a). */
+export type ThiefPick = 0 | 1;
 
 /** `/rooms/{code}/events/{id}`: the victim's phone listens here. */
 export interface AttackEvent {
@@ -242,7 +249,8 @@ export type GameErrorCode =
   | 'not-thief'
   | 'thief-turn-over'
   | 'no-spares'
-  | 'must-take'
+  | 'no-thief'
+  | 'thief-not-called'
   | 'start-rule-failed'
   | 'invalid-player-count'
   | 'invalid-role'
@@ -380,10 +388,16 @@ export interface SetPotionUsedAction extends ActionBase {
   readonly used: boolean;
 }
 /**
- * The Thief's first-night choice (bugfix B3), sent from the Thief's own phone:
- * take spare 0 or 1 (the Thief card leaves the game unseen), or keep the Thief
- * card. Only the player holding the Thief card may send it, during the first
- * night, once; "keep" is refused when both spares are Werewolves.
+ * Host calls the Thief during the first night (playtest #6): opens the Thief's
+ * turn, so the Thief's phone shows the spare cards. Night only, Thief in the
+ * deck, turn not over. Opening an open turn changes nothing.
+ */
+export interface OpenThiefTurnAction extends ActionBase { readonly type: 'openThiefTurn' }
+/**
+ * The Thief's first-night choice (bugfix B3), sent from the Thief's own phone
+ * once the host has opened the turn: take spare 0 or 1 (the Thief card leaves
+ * the game unseen). There is no "keep" (playtest 6a). Only the player holding
+ * the Thief card may send it, during the first night, once.
  */
 export interface ThiefSwapAction extends ActionBase {
   readonly type: 'thiefSwap';
@@ -414,6 +428,7 @@ export type Action =
   | UndoConfirmAction
   | RevealAction
   | SetPotionUsedAction
+  | OpenThiefTurnAction
   | ThiefSwapAction
   | EndGameAction
   | ChooseNextHostAction;

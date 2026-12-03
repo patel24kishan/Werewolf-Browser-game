@@ -1367,6 +1367,24 @@ a:hover {
   outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
+/* Thief control (host dashboard, first night only, playtest #6). */
+.thiefctl {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.thiefctl__title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.thiefctl__text {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
 /* Witch potion tracker (host dashboard only). State is shown as text + icon, never colour alone. */
 .potions {
   display: flex;
@@ -1563,14 +1581,6 @@ a:hover {
   min-height: 52px;
   padding: 8px 10px;
   font-size: 16px;
-}
-.thief__must {
-  padding: 12px 16px;
-  border-radius: 12px;
-  background: var(--surface-2);
-  color: var(--text);
-  font-size: 15px;
-  font-weight: 600;
 }
 .thief__outcome {
   font-size: 16px;

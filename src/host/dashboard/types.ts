@@ -15,6 +15,17 @@ export interface DashPlayer {
 
 export type DashStatus = 'dealt' | 'night' | 'day';
 
+/**
+ * The Thief's first-night turn as the host's dashboard shows it (playtest #6):
+ * `closed` until the host opens it, `open` while the Thief chooses, `taken`
+ * once they took a spare (`took` is that card's name), `spare` when the Thief
+ * card was left among the spares so nobody plays it.
+ */
+export interface DashThief {
+  stage: 'closed' | 'open' | 'taken' | 'spare';
+  took?: string;
+}
+
 /** The Witch's potions as the host's dashboard shows them (host only, never sent to players). */
 export interface DashPotions {
   healUsed: boolean;

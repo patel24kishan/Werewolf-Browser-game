@@ -1,11 +1,26 @@
 'use client';
 import { useRef, useState } from 'react';
-import { hasOwn, type RoomState } from '@/game';
+import { hasOwn, safeKeys, type RoomState } from '@/game';
+import { lookupRole } from '@/card/RoleCard';
 import type { Room } from '@/net';
 import { EndGameSheet } from '../gameover/EndGameSheet';
 import { Dashboard } from './Dashboard';
 import { DawnScreen } from './DawnScreen';
-import type { DashPlayer } from './types';
+import type { DashPlayer, DashThief } from './types';
+
+/**
+ * The Thief block for the host's dashboard (playtest #6), or undefined when it
+ * has nothing to say: no Thief in the deck, or past the first night (the
+ * first reveal leaves a reveal record until the next deal).
+ */
+export function dashThief(state: RoomState): DashThief | undefined {
+  if (!state.deck.specialRoles.includes('thief') || state.reveal !== null) return undefined;
+  const by = state.thief.by;
+  if (by !== null && hasOwn(state.cards, by)) return { stage: 'taken', took: lookupRole(state.cards[by].role).name };
+  const dealt = safeKeys(state.cards).some((id) => state.cards[id].role === 'thief');
+  if (!dealt) return { stage: 'spare' };
+  return { stage: state.thief.open ? 'open' : 'closed' };
+}
 
 type GameAction = Parameters<Room['dispatch']>[0];
 
@@ -88,6 +103,9 @@ export function HostGame({ room, state, onOpenSheriff }: { room: Room; state: Ro
             ? (potion, used) => void run({ type: 'setPotionUsed', potion, used }, "Couldn't update the potion. Try again.", false)
             : undefined
         }
+        thief={dashThief(state)}
+        thiefBusy={pending.has('openThiefTurn')}
+        onOpenThief={() => void run({ type: 'openThiefTurn' }, "Couldn't open the Thief's turn. Try again.")}
       />
       {ending ? (
         <EndGameSheet

@@ -150,7 +150,7 @@ export function Guide({ onClose }: GuideProps) {
             {heading('round', 'A round')}
             <div className="guide__card">
               <h3>First night only</h3>
-              <p>The Thief may swap for one of two spare cards. Cupid picks two lovers, who wake and see each other.</p>
+              <p>The host calls the Thief, who must swap their card for one of the two spare cards. Cupid picks two lovers, who wake and see each other.</p>
             </div>
             <div className="guide__card">
               <h3>Every night</h3>
@@ -209,7 +209,7 @@ export function Guide({ onClose }: GuideProps) {
                   <b>Lovers:</b> if one dies, the other dies too. A lover can never vote against their partner.
                 </li>
                 <li>
-                  <b>Thief:</b> must swap if both spare cards are Werewolves.
+                  <b>Thief:</b> always swaps for one of the two spare cards; in this app there is no keeping the Thief card.
                 </li>
               </ul>
             </div>

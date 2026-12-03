@@ -21,9 +21,8 @@ const HOST = "auth.uid === root.child('rooms/' + $code + '/meta/hostId').val()";
 const room$ = (rest: string) => `root.child('rooms/' + $code + '/${rest}').val()`;
 /** B3: the signed-in player holds the Thief card now (before the write). */
 const IS_THIEF = "root.child('rooms/' + $code + '/cards/' + auth.uid + '/role').val() === 'thief'";
-/** B3: the first night, and the Thief's turn not over yet. */
-const TURN_OPEN = `${room$('meta/status')} === 'night' && ${room$('thief/done')} !== true`;
-const BOTH_WOLVES = `${room$('spares/0')} === 'werewolf' && ${room$('spares/1')} === 'werewolf'`;
+/** B3: the first night, the host has opened the Thief's turn (playtest #6), and it is not over yet. */
+const TURN_OPEN = `${room$('meta/status')} === 'night' && ${room$('thief/open')} === true && ${room$('thief/done')} !== true`;
 const NEW_ROLE_NOT_THIEF = "newData.parent().parent().child('cards/' + auth.uid + '/role').val() !== 'thief'";
 
 function node(...keys: string[]): RuleNode {
@@ -126,7 +125,7 @@ describe('database.rules.json', () => {
     for (const r of allRules(n)) if (r.kind === '.read') expect(r.at).toBe('');
   });
 
-  it('reads spares only as the host, or as the Thief while its first-night turn is open (B3)', () => {
+  it('reads spares only as the host, or as the Thief once the host opened its first-night turn (B3, #6)', () => {
     const n = node('rooms', '$code', 'spares');
     expect(rule(n, '.read')).toBe(`auth != null && (${HOST} || (${IS_THIEF} && ${TURN_OPEN}))`);
     // Nobody but the host writes the spares, and no child grants a read.
@@ -175,15 +174,18 @@ describe('database.rules.json', () => {
     expect(w).not.toContain('hostId');
   });
 
-  it('keeps the Thief turn marker readable by the host and the Thief, writable by the Thief only to close its own turn (B3)', () => {
+  it('keeps the Thief turn marker readable by the host and the Thief, writable by the Thief only to close its own turn by taking a spare (B3, 6a)', () => {
     const thief = node('rooms', '$code', 'thief');
-    expect(Object.keys(thief).sort()).toEqual(['$other', '.read', 'by', 'done']);
+    expect(Object.keys(thief).sort()).toEqual(['$other', '.read', 'by', 'done', 'open']);
     expect(rule(thief, '.read')).toBe(`auth != null && (${HOST} || ${IS_THIEF})`);
     expect(rule(thief, '.write')).toBeUndefined();
     expect(rule(node('rooms', '$code', 'thief', '$other'), '.validate')).toBe(false);
     expect(rule(node('rooms', '$code', 'thief', 'done'), '.write')).toBe(
-      `auth != null && ${IS_THIEF} && ${TURN_OPEN} && newData.val() === true && (${NEW_ROLE_NOT_THIEF} || !(${BOTH_WOLVES}))`,
+      `auth != null && ${IS_THIEF} && ${TURN_OPEN} && newData.val() === true && ${NEW_ROLE_NOT_THIEF}`,
     );
+    // Only the host opens the turn (#6): `open` has no write of its own, so only the room-level host write reaches it.
+    expect(rule(node('rooms', '$code', 'thief', 'open'), '.write')).toBeUndefined();
+    expect(rule(node('rooms', '$code', 'thief', 'open'), '.validate')).toBe('newData.isBoolean()');
     expect(rule(node('rooms', '$code', 'thief', 'done'), '.validate')).toBe('newData.isBoolean()');
     expect(rule(node('rooms', '$code', 'thief', 'by'), '.write')).toBe(
       `auth != null && ${IS_THIEF} && ${TURN_OPEN} && newData.val() === auth.uid && ${NEW_ROLE_NOT_THIEF}`,

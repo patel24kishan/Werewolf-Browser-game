@@ -10,9 +10,10 @@
  *   from the old host's view.
  * - **The Thief's turn** (bugfix B3). A player whose own card is the Thief
  *   also listens to `thief` during a night, and to `spares` only while its
- *   first-night turn is open (`status === 'night'` and `thief.done` not
- *   true), the same window the database rules allow. Once it swaps (its card is no longer the
- *   Thief), keeps its card or the host reveals the night, both listeners are
+ *   first-night turn is open (`status === 'night'`, `thief.open` set by the
+ *   host (playtest #6) and `thief.done` not true), the same window the
+ *   database rules allow. Once it swaps (its card is no longer the
+ *   Thief) or the host reveals the night, both listeners are
  *   dropped with their data. They never hold back `loaded`.
  * - **One write per action.** `dispatch` applies the action to the current view
  *   with `applyAction`, diffs old and new state onto the layout and sends only
@@ -230,7 +231,8 @@ export function openRoom(backend: RoomBackend, code: string, myId: PlayerId, opt
       // B3: only the Thief, only at night, and the spares only while its turn is open (as the rules allow).
       if (parseCard(raw.get('myCard'))?.role === 'thief' && parseMeta(raw.get('meta'))?.status === 'night') {
         m.set('myThief', sectionPath(code, 'thief'));
-        if (delivered.has('myThief') && !parseThief(raw.get('myThief')).done) m.set('mySpares', sectionPath(code, 'spares'));
+        const turn = parseThief(raw.get('myThief'));
+        if (delivered.has('myThief') && turn.open && !turn.done) m.set('mySpares', sectionPath(code, 'spares'));
       }
     }
     return m;

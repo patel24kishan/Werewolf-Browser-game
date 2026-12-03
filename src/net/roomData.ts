@@ -222,12 +222,12 @@ export function parseWitch(raw: unknown): WitchState {
   return { healUsed: own(obj, 'healUsed') === true, poisonUsed: own(obj, 'poisonUsed') === true };
 }
 
-/** `thief`: the turn is over only when `done` is exactly `true`; `by` is a safe id or null. */
+/** `thief`: the turn is open (called by the host) and over only when `open` / `done` are exactly `true`; `by` is a safe id or null. */
 export function parseThief(raw: unknown): ThiefState {
   const obj = asObject(raw);
   if (!obj) return freshThief();
   const by = own(obj, 'by');
-  return { done: own(obj, 'done') === true, by: isSafeId(by) ? by : null };
+  return { open: own(obj, 'open') === true, done: own(obj, 'done') === true, by: isSafeId(by) ? by : null };
 }
 
 /** One `events/{id}`, or null unless it has a finite `killedAt`. */
@@ -399,7 +399,7 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
  * Granularity: `meta/{field}`, whole `deck`, `players/{id}/{field}` (whole
  * record when added, `null` when removed), `cards/{id}`, whole `spares`,
  * `sheriff`, `night/locked`, `night/killed/{id}`, `events/{id}`, whole `witch`
- * (`null` once both potions are unused again), `thief/done` (`true` or `null`),
+ * (`null` once both potions are unused again), `thief/open` and `thief/done` (`true` or `null`),
  * `thief/by`, whole `reveal` (see `encodeReveal`: its time is the server's)
  * and whole `deal` (A2, see `encodeDeal`). The Thief's own swap is therefore exactly `cards/{id}`,
  * `thief/done` and `thief/by`, the paths the rules let the Thief write.
@@ -468,6 +468,7 @@ export function diffRoomState(code: string, before: RoomState, after: RoomState)
     writes[sectionPath(code, 'witch')] = encodeWitch(after.witch);
   }
 
+  if (before.thief.open !== after.thief.open) writes[thiefFieldPath(code, 'open')] = after.thief.open ? true : null;
   if (before.thief.done !== after.thief.done) writes[thiefFieldPath(code, 'done')] = after.thief.done ? true : null;
   if (before.thief.by !== after.thief.by) writes[thiefFieldPath(code, 'by')] = after.thief.by;
 

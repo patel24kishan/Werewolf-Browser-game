@@ -57,7 +57,7 @@
   },
   "thief": {
     "name": "Thief",
-    "power": "On the first night, may swap their card for one of the two leftover cards.",
+    "power": "On the first night, swaps their card for one of the two leftover cards.",
     "art": "thief.svg",
     "team": "village",
     "dealt": true,

@@ -5,7 +5,7 @@
 import { fail } from './errors';
 import { compareOrdinal, getOwnRecord, isSafeId, safeKeys } from './ids';
 import { DEFAULT_PLAYER_COUNT, DEFAULT_SHERIFF_ON, suggestedWerewolves } from './rules';
-import type { DealtRoleId, NightState, PlayerId, RoomState, RoomStatus, StartCheck, StateResult, ThiefState, WitchState } from './types';
+import type { NightState, PlayerId, RoomState, RoomStatus, StartCheck, StateResult, ThiefState, WitchState } from './types';
 
 /** Every room status, in game order. */
 export const ROOM_STATUSES: readonly RoomStatus[] = ['lobby', 'dealt', 'night', 'day', 'over'];
@@ -25,26 +25,22 @@ export function freshWitch(): WitchState {
   return { healUsed: false, poisonUsed: false };
 }
 
-/** The Thief's turn at the start of a game: not taken yet, nobody swapped. */
+/** The Thief's turn at the start of a game: not called, not taken yet, nobody swapped. */
 export function freshThief(): ThiefState {
-  return { done: false, by: null };
+  return { open: false, done: false, by: null };
 }
 
 /**
  * True while `id` may take the Thief's first-night turn (bugfix B3): the room
- * is in a night, the turn is not over (`thief.done` is set by the Thief's
- * choice and by the host's first reveal) and `id` holds the Thief card. The
- * database rules check the same three things (`database.rules.json`).
+ * is in a night, the host has called the Thief (`thief.open`, playtest #6),
+ * the turn is not over (`thief.done` is set by the Thief's choice and by the
+ * host's first reveal) and `id` holds the Thief card. The database rules check
+ * the same four things (`database.rules.json`).
  */
 export function isThiefTurnOpen(state: RoomState, id: PlayerId): boolean {
-  if (state.meta.status !== 'night' || state.thief.done) return false;
+  if (state.meta.status !== 'night' || !state.thief.open || state.thief.done) return false;
   const card = getOwnRecord(state.cards, id);
   return card !== undefined && card.role === 'thief';
-}
-
-/** True when both spare cards are Werewolves: the Thief must take one (no "keep"). */
-export function thiefMustTake(spares: readonly DealtRoleId[]): boolean {
-  return spares.length === 2 && spares[0] === 'werewolf' && spares[1] === 'werewolf';
 }
 
 /** The sections one game uses, all empty: what a new room starts with, and what `deal` and `chooseNextHost` reset. */

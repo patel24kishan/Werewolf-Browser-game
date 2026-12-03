@@ -19,7 +19,6 @@ export {
   isRoomStatus,
   isThiefTurnOpen,
   newRoomState,
-  thiefMustTake,
   ROOM_STATUSES,
   type GameFields,
 } from './state';

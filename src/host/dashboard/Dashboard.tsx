@@ -4,7 +4,8 @@ import { Button, PageShell } from '@/ui/components';
 import { CardOverlay } from './CardOverlay';
 import { ConfirmKillsSheet } from './ConfirmKillsSheet';
 import { PotionTracker } from './PotionTracker';
-import { lockLabel, type DashPlayer, type DashPotions, type DashStatus, type PotionToggle } from './types';
+import { ThiefControl } from './ThiefControl';
+import { lockLabel, type DashPlayer, type DashPotions, type DashStatus, type DashThief, type PotionToggle } from './types';
 
 export interface DashboardProps {
   status: DashStatus;
@@ -22,6 +23,12 @@ export interface DashboardProps {
   potions?: DashPotions;
   /** Marks a potion used or available again. Required for the potion block to show. */
   onTogglePotion?: PotionToggle;
+  /** The Thief's turn, on the first night of a game with the Thief (playtest #6). Absent otherwise (the block is hidden). */
+  thief?: DashThief;
+  /** True while "Open the Thief's turn" is being written. */
+  thiefBusy?: boolean;
+  /** Opens the Thief's turn, so the Thief's phone shows the spare cards. */
+  onOpenThief?: () => void;
 }
 
 const TITLES: Record<DashStatus, string> = {
@@ -43,6 +50,9 @@ export function Dashboard({
   onLockIn,
   potions,
   onTogglePotion,
+  thief,
+  thiefBusy = false,
+  onOpenThief,
 }: DashboardProps) {
   const [open, setOpen] = useState<{ id: string; opener: HTMLElement } | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -100,6 +110,7 @@ export function Dashboard({
           </>
         ) : null}
       </p>
+      {night && thief && onOpenThief ? <ThiefControl thief={thief} busy={thiefBusy} onOpen={onOpenThief} /> : null}
       {potions && onTogglePotion ? <PotionTracker potions={potions} onToggle={onTogglePotion} /> : null}
       {error ? (
         <p className="notice" role="alert">

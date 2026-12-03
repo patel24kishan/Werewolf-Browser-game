@@ -50,7 +50,7 @@ describe('buildRoomState (untrusted data)', () => {
       night: { killed: { p1: true, p2: 'true', constructor: true }, locked: 1 },
       events: { p1: { killedAt: 5 }, p2: { killedAt: 'soon' } },
       witch: { healUsed: 'true', poisonUsed: true, extra: 1 },
-      thief: { done: 'true', by: 'a/b', extra: 1 },
+      thief: { open: 'true', done: 'true', by: 'a/b', extra: 1 },
     });
     expect(state).toEqual({
       meta: { hostId: 'h', status: 'night', sheriffOn: true, createdAt: 0 },
@@ -62,7 +62,7 @@ describe('buildRoomState (untrusted data)', () => {
       night: { killed: { p1: true }, locked: false },
       events: { p1: { killedAt: 5 } },
       witch: { healUsed: false, poisonUsed: true },
-      thief: { done: false, by: null },
+      thief: { open: false, done: false, by: null },
       reveal: null,
       deal: null,
     });
@@ -165,6 +165,22 @@ describe('diffRoomState', () => {
       // A1: the shared countdown record, timed by the server's clock.
       'rooms/K7QX/reveal': { at: SERVER_TIMESTAMP, victims: ['p2'] },
     });
+  });
+
+  it("writes the host opening the Thief's turn as only thief/open, and the next deal clears it (#6)", () => {
+    let s = must(lobby(5), { type: 'deal', actorId: HOST });
+    s = { ...s, cards: { ...s.cards, p1: { role: 'thief' } } };
+    s = must(s, { type: 'startNight', actorId: HOST });
+    const open = must(s, { type: 'openThiefTurn', actorId: HOST });
+    expect(diffRoomState(CODE, s, open)).toEqual({ 'rooms/K7QX/thief/open': true });
+    expect(buildRoomState({ meta: { hostId: 'h', status: 'night', sheriffOn: true, createdAt: 1 }, thief: { open: true } })?.thief).toEqual({
+      open: true,
+      done: false,
+      by: null,
+    });
+    const ended = must(open, { type: 'endGame', actorId: HOST });
+    const next = must(ended, { type: 'chooseNextHost', actorId: HOST, newHostId: HOST });
+    expect(diffRoomState(CODE, ended, next)['rooms/K7QX/thief/open']).toBeNull();
   });
 
   it('writes only the changed field of a player, and nulls for removals', () => {

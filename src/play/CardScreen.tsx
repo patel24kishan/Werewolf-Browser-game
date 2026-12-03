@@ -65,26 +65,32 @@ export function CardScreen({
   dealAt = null,
 }: CardScreenProps) {
   const [faceUp, setFaceUp] = useState(false);
+  // Playtest #6: while the Thief's turn is open the card stays up, so the Thief can compare it with the spares.
+  const holdFaceUp = thiefTurn !== undefined;
   // Playtest #4: each reveal starts a fresh timer; hiding (by tap or timer) clears it.
   useEffect(() => {
-    if (!faceUp) return;
+    if (!faceUp || holdFaceUp) return;
     const timer = setTimeout(() => setFaceUp(false), CARD_AUTO_HIDE_MS);
     return () => clearTimeout(timer);
-  }, [faceUp]);
+  }, [faceUp, holdFaceUp]);
   const reducedMotion = usePrefersReducedMotion();
   // A3: the dealer-style arrival plays only for a phone that watched the deal countdown finish.
   const arrives = arrivedLive && dealAt !== null;
-  // B3: after the Thief's choice. A new card arrives face down and is named once, in words.
+  // B3: after the Thief's choice the new card is named once, in words. It shows face up
+  // (playtest #6) and then hides itself like any card; any other new card arrives face down.
   const [shownRole, setShownRole] = useState(role);
   const [thiefOutcome, setThiefOutcome] = useState<string | null>(null);
+  const [swapping, setSwapping] = useState(false);
   if (role !== shownRole) {
     setShownRole(role);
-    setFaceUp(false);
+    setFaceUp(swapping && shownRole === 'thief');
+    setSwapping(false);
     if (shownRole === 'thief') setThiefOutcome(`You are now the ${lookupRole(role).name}.`);
   }
   const onThiefPick = async (pick: ThiefPick) => {
+    setSwapping(true);
     const done = (await thiefTurn?.onPick(pick)) ?? false;
-    if (done && pick === 'keep') setThiefOutcome('You kept the Thief card.');
+    if (!done) setSwapping(false);
     return done;
   };
   // Unlocks the sound for the attack on iPhone: it needs an earlier tap.
@@ -127,13 +133,15 @@ export function CardScreen({
           <RoleCard role={role} faceUp={faceUp} onToggle={() => setFaceUp((v) => !v)} nameTag="h1" />
         </div>
         {faceUp ? null : <h1 className="title title--md center">Your card has arrived</h1>}
-        <p className="cardscreen__hint">{faceUp ? `Hides by itself in ${CARD_AUTO_HIDE_MS / 1000} seconds. Tap to hide it now.` : 'Tap the card to flip it'}</p>
+        <p className="cardscreen__hint">
+          {!faceUp ? 'Tap the card to flip it' : holdFaceUp ? 'Tap the card to hide it' : `Hides by itself in ${CARD_AUTO_HIDE_MS / 1000} seconds. Tap to hide it now.`}
+        </p>
         {thiefOutcome ? (
           <p className="thief__outcome" role="status">
             {thiefOutcome}
           </p>
         ) : null}
-        {thiefTurn ? <ThiefTurn spares={thiefTurn.spares} mustTake={thiefTurn.mustTake} onPick={onThiefPick} /> : null}
+        {thiefTurn ? <ThiefTurn spares={thiefTurn.spares} onPick={onThiefPick} /> : null}
         {actions?.map((a) => (
           <button key={a.label} type="button" className="textbtn" onClick={a.onClick}>
             {a.label}

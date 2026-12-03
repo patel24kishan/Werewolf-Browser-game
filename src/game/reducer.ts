@@ -18,8 +18,10 @@
  *
  * `setPotionUsed` (dealt/night/day, Witch in the deck) only changes `witch`.
  *
- * `thiefSwap` (bugfix B3: night, the Thief's turn still open, sent by the
- * player holding the Thief card) changes only that player's card and `thief`.
+ * `openThiefTurn` (playtest #6: host, night, Thief in the deck, turn not over)
+ * sets only `thief.open`. `thiefSwap` (bugfix B3: night, the turn opened by the
+ * host and still open, sent by the player holding the Thief card) changes only
+ * that player's card and `thief`; it must take a spare (playtest 6a).
  * The first `reveal` of a game with the Thief in the deck closes the turn
  * (`thief.done`), so the window is exactly the first night.
  *
@@ -38,7 +40,7 @@ import { fail } from './errors';
 import { getOwn, getOwnRecord, hasOwn, isPlainObject, isSafeId, safeKeys } from './ids';
 import { isNameTaken, normalizeName } from './names';
 import { MAX_PLAYERS } from './rules';
-import { checkStartRule, countedPlayerIds, emptyNight, freshGameFields, isRoomStatus, thiefMustTake } from './state';
+import { checkStartRule, countedPlayerIds, emptyNight, freshGameFields, isRoomStatus } from './state';
 import type {
   Action,
   ActionContext,
@@ -64,7 +66,7 @@ const isBoolean: FieldCheck = (v) => typeof v === 'boolean';
 const isNumber: FieldCheck = (v) => typeof v === 'number';
 const isArray: FieldCheck = (v) => Array.isArray(v);
 const isPotion: FieldCheck = (v) => v === 'heal' || v === 'poison';
-const isThiefPick: FieldCheck = (v) => v === 0 || v === 1 || v === 'keep';
+const isThiefPick: FieldCheck = (v) => v === 0 || v === 1;
 
 /** Allowed payload fields (besides `type` and `actorId`) for each action type. */
 const ACTION_FIELDS: Readonly<Record<ActionType, Readonly<Record<string, FieldCheck>>>> = {
@@ -83,6 +85,7 @@ const ACTION_FIELDS: Readonly<Record<ActionType, Readonly<Record<string, FieldCh
   undoConfirm: {},
   reveal: {},
   setPotionUsed: { potion: isPotion, used: isBoolean },
+  openThiefTurn: {},
   thiefSwap: { pick: isThiefPick },
   endGame: {},
   chooseNextHost: { newHostId: isSafeId },
@@ -154,6 +157,7 @@ function isRoomStateShape(state: unknown): state is RoomState {
     typeof witch.healUsed === 'boolean' &&
     typeof witch.poisonUsed === 'boolean' &&
     isPlainObject(thief) &&
+    typeof thief.open === 'boolean' &&
     typeof thief.done === 'boolean' &&
     (thief.by === null || isSafeId(thief.by)) &&
     (reveal === null ||
@@ -416,22 +420,30 @@ const HANDLERS: HandlerMap = {
     return ok({ ...state, witch });
   },
 
+  openThiefTurn(state, action) {
+    const bad = requireHost(state, action) ?? requireStatus(state, action, ['night']);
+    if (bad) return bad;
+    if (state.thief.done) return fail('thief-turn-over', "The Thief's turn is over.");
+    // The Thief card may have been left among the spares: then nobody has a turn to open.
+    const dealt = safeKeys(state.cards).some((id) => getOwnRecord(state.cards, id)?.role === 'thief');
+    if (!dealt) return fail('no-thief', 'Nobody holds the Thief card.');
+    if (state.thief.open) return ok(state);
+    return ok({ ...state, thief: { ...state.thief, open: true } });
+  },
+
   thiefSwap(state, action) {
     const bad = requireStatus(state, action, ['night']);
     if (bad) return bad;
     if (state.thief.done) return fail('thief-turn-over', "The Thief's turn is over.");
+    if (!state.thief.open) return fail('thief-not-called', "The host hasn't called the Thief yet.");
     // Only the player who holds the Thief card, never the host on their behalf.
     const card = getOwnRecord(state.cards, action.actorId);
     if (card === undefined || card.role !== 'thief') return fail('not-thief', 'Only the Thief can swap.');
     if (state.spares.length !== 2) return fail('no-spares', 'The spare cards are not here.');
-    if (action.pick === 'keep') {
-      if (thiefMustTake(state.spares)) return fail('must-take', 'Both spare cards are Werewolves: take one.');
-      return ok({ ...state, thief: { done: true, by: null } });
-    }
     // The Thief card leaves the game unseen: `spares` is left as dealt (host-only).
     const cards = mapRecord(state.cards, (c) => c);
     cards[action.actorId] = { role: state.spares[action.pick] };
-    return ok({ ...state, cards, thief: { done: true, by: action.actorId } });
+    return ok({ ...state, cards, thief: { ...state.thief, done: true, by: action.actorId } });
   },
 
   endGame(state, action) {

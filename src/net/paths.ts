@@ -10,12 +10,12 @@
  * rooms/{code}/deck            host writes; everyone reads
  * rooms/{code}/players/{id}    that player writes name/ready/connected/lastSeen; host writes all
  * rooms/{code}/cards/{id}      { role }: that player and the host read; host writes (the Thief may swap its own, B3)
- * rooms/{code}/spares          host writes; host reads, and the Thief during its first-night turn (B3)
+ * rooms/{code}/spares          host writes; host reads, and the Thief during its first-night turn once the host opens it (B3, #6)
  * rooms/{code}/sheriff         host writes; everyone reads
  * rooms/{code}/night           host only (orchestrator decision: never readable by players)
  * rooms/{code}/events/{id}     that player reads; host writes
  * rooms/{code}/witch           host only ({ healUsed, poisonUsed }: the potion tracker)
- * rooms/{code}/thief           { done, by }: host and the Thief read; host writes, the Thief closes its own turn (B3)
+ * rooms/{code}/thief           { open, done, by }: host and the Thief read; host writes (only the host opens the turn, #6), the Thief closes its own turn (B3)
  * rooms/{code}/reveal          { at, victims }: host writes; everyone in the room reads (A1: the shared reveal countdown)
  * rooms/{code}/deal            { at }: host writes; everyone in the room reads (A2: the shared deal countdown)
  * ```
@@ -39,7 +39,7 @@ export const HOST_ONLY_SECTIONS: readonly RoomSection[] = ['night', 'witch'];
 export const MAX_REVEAL_VICTIMS = MAX_PLAYERS;
 
 /** Fields of `thief`. */
-export const THIEF_FIELDS = ['done', 'by'] as const;
+export const THIEF_FIELDS = ['open', 'done', 'by'] as const;
 /** One field of `thief`. */
 export type ThiefField = (typeof THIEF_FIELDS)[number];
 

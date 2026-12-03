@@ -1,6 +1,6 @@
 'use client';
 import { useId, useState } from 'react';
-import { isThiefTurnOpen, thiefMustTake, type PlayerId, type RoomState, type ThiefPick } from '@/game';
+import { isThiefTurnOpen, type PlayerId, type RoomState, type ThiefPick } from '@/game';
 import type { Room } from '@/net';
 import { lookupRole } from '@/card/RoleCard';
 import { Button } from '@/ui/components';
@@ -9,21 +9,19 @@ import { Button } from '@/ui/components';
 export interface ThiefTurnProps {
   /** The two spare cards (role ids), as this phone may read them during the turn. Fewer while they load. */
   spares: readonly string[];
-  /** True when both spares are Werewolves: no "Keep my card". */
-  mustTake: boolean;
   /** Sends the choice; resolves true once it was written. */
   onPick: (pick: ThiefPick) => Promise<boolean>;
 }
 
 /**
  * The turn for `myId`'s card screen, or undefined unless it is the Thief and
- * its first-night turn is open. Runs on the Thief's own phone, so it works whether or not the host's phone is online.
+ * the host has opened its first-night turn (playtest #6). Until then the
+ * Thief's phone shows only its card. Runs on the Thief's own phone.
  */
 export function thiefTurnFor(state: RoomState, myId: PlayerId, room: Pick<Room, 'dispatch'>): ThiefTurnProps | undefined {
   if (!isThiefTurnOpen(state, myId)) return undefined;
   return {
     spares: state.spares,
-    mustTake: thiefMustTake(state.spares),
     onPick: async (pick) => (await room.dispatch({ type: 'thiefSwap', pick })).ok,
   };
 }
@@ -31,10 +29,10 @@ export function thiefTurnFor(state: RoomState, myId: PlayerId, room: Pick<Room, 
 /**
  * The Thief's turn, under its own card: the 2 spare cards stay hidden until the
  * Thief taps "Show the spare cards" (neighbours can glance at a phone), then
- * each has "Take this card", plus "Keep my card" unless both are Werewolves.
+ * each has "Take this card". The Thief must take one (playtest 6a: no "keep").
  * No animation, so reduced motion needs nothing extra.
  */
-export function ThiefTurn({ spares, mustTake, onPick }: ThiefTurnProps) {
+export function ThiefTurn({ spares, onPick }: ThiefTurnProps) {
   const uid = useId();
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState<ThiefPick | null>(null);
@@ -64,7 +62,7 @@ export function ThiefTurn({ spares, mustTake, onPick }: ThiefTurnProps) {
       ) : !shown ? (
         <>
           <p className="thief__text">
-            Make sure nobody can see your screen. You may take one spare card; the card you give up leaves the game unseen.
+            Make sure nobody can see your screen. Take one of the 2 spare cards; your Thief card leaves the game unseen.
           </p>
           <Button variant="secondary" onClick={() => setShown(true)}>
             Show the spare cards
@@ -97,19 +95,6 @@ export function ThiefTurn({ spares, mustTake, onPick }: ThiefTurnProps) {
               );
             })}
           </ul>
-          {mustTake ? (
-            <p className="thief__must">Both are Werewolves — you must take one.</p>
-          ) : (
-            <Button
-              variant="secondary"
-              busy={busy === 'keep'}
-              busyLabel="Keeping…"
-              disabled={busy !== null && busy !== 'keep'}
-              onClick={() => void pick('keep')}
-            >
-              Keep my card
-            </Button>
-          )}
           <button type="button" className="textbtn" onClick={() => setShown(false)}>
             Hide the spare cards
           </button>

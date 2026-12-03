@@ -112,6 +112,21 @@ async function nightFalls(host: Page): Promise<void> {
   await expect(host.getByRole('heading', { name: 'Night', exact: true })).toBeVisible();
 }
 
+/** The host's Thief block on the dashboard (playtest #6). */
+const thiefBlock = (host: Page) => host.getByRole('region', { name: 'Thief' });
+
+/** The host calls the Thief: taps "Open the Thief's turn" and sees it is waiting. */
+async function openThiefTurn(host: Page): Promise<void> {
+  await thiefBlock(host).getByRole('button', { name: "Open the Thief's turn" }).click();
+  await expect(thiefBlock(host).getByRole('status')).toHaveText("The Thief's phone shows the spare cards. Waiting for them to take one.");
+}
+
+/** The card is face up showing `role`, then flips face down by itself (playtest #4). */
+async function showsThenHides(p: Page, role: string): Promise<void> {
+  await expect(p.getByRole('button', { name: `Your card: ${role}. Tap to hide.` })).toBeVisible();
+  await expect(p.getByRole('button', { name: 'Your card, face down. Tap to reveal.' })).toBeVisible({ timeout: 5000 });
+}
+
 /** Lock in a night with no kills and reveal it. */
 async function revealQuietNight(host: Page): Promise<void> {
   await host.getByRole('button', { name: 'Lock in — no kills tonight' }).click();
@@ -142,15 +157,24 @@ async function showSpares(p: Page, spares: string[]): Promise<string[]> {
   return shown;
 }
 
-test('the Thief panel shows only on the Thief\'s phone, and only once night falls', async ({ context }) => {
+test("the Thief panel shows only on the Thief's phone, and only once the host opens the turn at night (#6)", async ({ context }) => {
   const { host, phones, thief } = await thiefGame(context);
   const others = NAMES.filter((n) => n !== thief);
 
-  // Cards dealt, before night: nobody has the panel, the Thief included.
+  // Cards dealt, before night: nobody has the panel, the Thief included, and the host has no Thief block.
   for (const n of NAMES) await expectNoPanel(phones[n], n);
+  await expect(thiefBlock(host)).toHaveCount(0);
 
+  // Night falls, but the host has not called the Thief: still no panel anywhere.
   await nightFalls(host);
+  await expect(thiefBlock(host).getByText('Call the Thief, then open their turn. Their phone shows the 2 spare cards.')).toBeVisible();
+  await phones[thief].waitForTimeout(1000);
+  for (const n of NAMES) await expectNoPanel(phones[n], n);
+  await saveEvidence(host, `${EVIDENCE}/host-thief-closed.png`);
+
+  await openThiefTurn(host);
   await expect(panel(phones[thief])).toBeVisible();
+  await expect(thiefBlock(host).getByRole('button')).toHaveCount(0);
   await expect(phones[thief].getByRole('button', { name: 'Show the spare cards' })).toBeVisible();
   // Spares stay hidden until asked for.
   await expect(phones[thief].getByRole('button', { name: 'Take this card' })).toHaveCount(0);
@@ -168,6 +192,7 @@ test('the Thief takes a spare: new role on the phone and on the host overlay; th
   const { host, phones, roles, thief, spares } = await thiefGame(context);
   const p = phones[thief];
   await nightFalls(host);
+  await openThiefTurn(host);
 
   await expect(panel(p)).toBeVisible();
   await p.waitForTimeout(300);
@@ -175,9 +200,8 @@ test('the Thief takes a spare: new role on the phone and on the host overlay; th
 
   const shown = await showSpares(p, spares);
   await expect(p.locator('.thief__card')).toHaveCount(2);
-  // One Werewolf at most among the spares here, so keeping is allowed.
-  await expect(p.getByRole('button', { name: 'Keep my card' })).toBeVisible();
-  await expect(p.getByText('Both are Werewolves — you must take one.')).toHaveCount(0);
+  // 6a: the Thief must take one, there is no "Keep my card".
+  await expect(p.getByRole('button', { name: 'Keep my card' })).toHaveCount(0);
   // Bring the panel to the top so the spares and their buttons are in the shot.
   await panel(p).evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await p.waitForTimeout(300);
@@ -189,10 +213,13 @@ test('the Thief takes a spare: new role on the phone and on the host overlay; th
   await expect(p.getByRole('status').filter({ hasText: `You are now the ${taken}.` })).toBeVisible();
   await expect(panel(p)).toHaveCount(0);
   await expectNoPanel(p, thief);
-  // The new card arrives face down; flipped, it is the taken role.
-  expect(await flippedRole(p)).toBe(taken);
-  await p.waitForTimeout(500);
+  // The new card shows face up (#6), then hides itself after 3 s like any card.
+  await expect(p.getByRole('button', { name: `Your card: ${taken}. Tap to hide.` })).toBeVisible();
+  await p.waitForTimeout(900); // past the flip animation, well inside the 3 s
   await saveEvidence(p, `${EVIDENCE}/thief-after-swap.png`);
+  await showsThenHides(p, taken);
+  expect(await flippedRole(p)).toBe(taken);
+  await expect(thiefBlock(host).getByRole('status')).toHaveText(`The Thief took the ${taken}.`);
 
   // Host: the overlay shows the new role and the swap note, nobody else has the note.
   await host.getByRole('list', { name: 'Players' }).getByRole('button', { name: thief, exact: true }).click();
@@ -214,55 +241,47 @@ test('the Thief takes a spare: new role on the phone and on the host overlay; th
   await expect(host.getByRole('heading', { name: 'Night', exact: true })).toBeVisible();
 });
 
-test('the Thief keeps the card (or, with two Werewolf spares, must take one)', async ({ context }) => {
-  // Two Werewolves in the deck, so both spares can be Werewolves (1 deal in 21).
+test("the Thief's card stays face up while the turn is open; the Thief must take a card (#6, 6a)", async ({ context }) => {
+  // Two Werewolves in the deck, so both spares can be Werewolves: the choice is the same either way.
   const { host, phones, thief, spares } = await thiefGame(context, 2);
   const p = phones[thief];
-  const mustTake = spares[0] === 'Werewolf' && spares[1] === 'Werewolf';
-  test.info().annotations.push({ type: 'thief-branch', description: mustTake ? 'must-take' : 'keep' });
   await nightFalls(host);
+  await openThiefTurn(host);
   await expect(panel(p)).toBeVisible();
-  await showSpares(p, spares);
 
-  if (mustTake) {
-    await expect(p.getByText('Both are Werewolves — you must take one.')).toBeVisible();
-    await expect(p.getByRole('button', { name: 'Keep my card' })).toHaveCount(0);
-    await p.getByRole('button', { name: 'Take this card' }).first().click();
-    await expect(p.getByRole('status').filter({ hasText: 'You are now the Werewolf.' })).toBeVisible();
-    await expectNoPanel(p, thief);
-    expect(await flippedRole(p)).toBe('Werewolf');
-    expect(await overlay(host, thief)).toEqual({ role: 'Werewolf', swapped: true });
-  } else {
-    await expect(p.getByText('Both are Werewolves — you must take one.')).toHaveCount(0);
-    await p.getByRole('button', { name: 'Keep my card' }).click();
-    await expect(p.getByRole('status').filter({ hasText: 'You kept the Thief card.' })).toBeVisible();
-    await expect(p.getByText(/You are now the/)).toHaveCount(0);
-    await expectNoPanel(p, thief);
-    expect(await flippedRole(p)).toBe('Thief');
-    expect(await overlay(host, thief)).toEqual({ role: 'Thief', swapped: false });
-    // Reload: the turn is over, the card is still the Thief.
-    await p.reload();
-    await expect(p.getByRole('heading', { name: 'Your card has arrived' })).toBeVisible();
-    await p.waitForTimeout(800);
-    await expectNoPanel(p, thief);
-    expect(await flippedRole(p)).toBe('Thief');
-  }
+  // The card does not hide itself during the turn, so the Thief can compare it with the spares.
+  expect(await flippedRole(p)).toBe('Thief');
+  await expect(p.getByText('Tap the card to hide it')).toBeVisible();
+  await p.waitForTimeout(4500);
+  await expect(p.getByRole('button', { name: 'Your card: Thief. Tap to hide.' })).toBeVisible();
+
+  const shown = await showSpares(p, spares);
+  await expect(p.getByRole('button', { name: 'Keep my card' })).toHaveCount(0);
+  await expect(p.getByText(/you must take one/i)).toHaveCount(0);
+  await p.getByRole('button', { name: 'Take this card' }).first().click();
+  await expect(p.getByRole('status').filter({ hasText: `You are now the ${shown[0]}.` })).toBeVisible();
+  await expectNoPanel(p, thief);
+  await showsThenHides(p, shown[0]);
+  expect(await overlay(host, thief)).toEqual({ role: shown[0], swapped: true });
 });
 
 test('after the host reveals the first night, the Thief panel never comes back, even on night 2', async ({ context }) => {
   const { host, phones, thief } = await thiefGame(context);
   const p = phones[thief];
   await nightFalls(host);
+  await openThiefTurn(host);
   await expect(panel(p)).toBeVisible();
 
-  // The Thief does nothing; the host's reveal closes the turn.
+  // The Thief does nothing; the host's reveal closes the turn, and they stay the Thief.
   await revealQuietNight(host);
   await expect(panel(p)).toHaveCount(0);
+  await expect(thiefBlock(host)).toHaveCount(0);
   await expectNoPanel(p, thief);
   expect(await overlay(host, thief)).toEqual({ role: 'Thief', swapped: false });
 
-  // Night 2: no panel, live or after a reload.
+  // Night 2: no panel, live or after a reload, and no Thief block for the host.
   await nightFalls(host);
+  await expect(thiefBlock(host)).toHaveCount(0);
   await p.waitForTimeout(1500);
   await expectNoPanel(p, thief);
   await p.reload();

@@ -81,7 +81,7 @@ function gameState(specialRoles: SpecialRoleId[], witch = { healUsed: false, poi
     night: { killed: {}, locked: false },
     events: {},
     witch,
-    thief: { done: false, by: null },
+    thief: { open: false, done: false, by: null },
     reveal: null,
     deal: null,
   };
