@@ -8,7 +8,7 @@ import { useRoom } from '@/ui/useRoom';
 import { HostAwayOverlay } from './HostAwayOverlay';
 import { PlayerView } from './PlayerView';
 import { DealCountdown } from './DealCountdown';
-import { PlayerLobby, type LobbyPlayer } from './PlayerLobby';
+import { PlayerLobby, lobbyPlayers } from './PlayerLobby';
 import { RevealCountdown } from './RevealCountdown';
 import { thiefTurnFor } from './ThiefTurn';
 
@@ -50,9 +50,7 @@ export function PlayScreen() {
   );
 
   if (state.meta.status === 'lobby') {
-    const players: LobbyPlayer[] = Object.entries(state.players)
-      .map(([id, p]) => ({ id, name: p.name, ready: p.ready }))
-      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    const players = lobbyPlayers(state);
     return withHostAway(
       <PlayerLobby
         code={code}

@@ -71,10 +71,13 @@ test('hand hosting to a player: new host sets up, old host joins as a player, ne
   await expect(host.getByRole('heading', { name: 'Waiting for the village' })).toBeVisible();
   await expect(host).toHaveURL(new RegExp(`/play\\?code=${code}$`));
 
-  // Other players are back in the lobby, ready reset.
+  // Other players are back in the lobby, ready reset. Their list has the old host, not Ben (he hosts now).
   for (const n of ['Asha', 'Chloé', 'Dev', 'Farah']) {
     await expect(phones[n].getByRole('heading', { name: 'Waiting for the village' })).toBeVisible();
     await expect(phones[n].getByText('Not ready').first()).toBeVisible();
+    const list = phones[n].getByRole('list', { name: 'Players' });
+    await expect(list.getByText('Hosta')).toBeVisible();
+    await expect(list.getByText('Ben', { exact: true })).toHaveCount(0);
   }
 
   // Ben hosts and only moderates: the old host and the other four are the 5 players.

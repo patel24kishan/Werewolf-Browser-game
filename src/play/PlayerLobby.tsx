@@ -1,12 +1,25 @@
 'use client';
 import { CodePill } from '@/ui/CodePill';
 import { useState } from 'react';
+import type { RoomState } from '@/game';
 import { Button, CheckIcon, ConfirmSheet, PageShell, PlayerRow, TopBar } from '@/ui/components';
 
 export interface LobbyPlayer {
   id: string;
   name: string;
   ready: boolean;
+}
+
+/**
+ * The players listed on a player's lobby screen: everyone with a record except
+ * the host, who only moderates. After a handover the new host keeps their old
+ * player record, and must not show as a player who isn't ready. Sorted by name.
+ */
+export function lobbyPlayers(state: RoomState): LobbyPlayer[] {
+  return Object.entries(state.players)
+    .filter(([id]) => id !== state.meta.hostId)
+    .map(([id, p]) => ({ id, name: p.name, ready: p.ready }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
 export interface PlayerLobbyProps {
