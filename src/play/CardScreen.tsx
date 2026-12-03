@@ -1,12 +1,18 @@
 'use client';
 import { CodePill } from '@/ui/CodePill';
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ThiefPick } from '@/game';
 import { RoleCard, lookupRole, usePrefersReducedMotion } from '@/card/RoleCard';
 import { PageShell } from '@/ui/components';
 import { AttackOverlay } from './AttackOverlay';
 import { useAudioUnlock } from './attackEffects';
 import { ThiefTurn, type ThiefTurnProps } from './ThiefTurn';
+
+/**
+ * Playtest #4: how long a face-up card stays up before it flips back face down
+ * by itself, so a phone left on the table never shows its role.
+ */
+export const CARD_AUTO_HIDE_MS = 3000;
 
 export interface CardScreenProps {
   name: string;
@@ -39,7 +45,10 @@ export interface CardScreenProps {
   dealAt?: number | null;
 }
 
-/** The player's card: arrives face down, tap to reveal, tap again to hide. Never persisted. */
+/**
+ * The player's card: arrives face down, tap to reveal, tap again to hide; it
+ * also hides itself `CARD_AUTO_HIDE_MS` after each reveal. Never persisted.
+ */
 export function CardScreen({
   name,
   code,
@@ -56,6 +65,12 @@ export function CardScreen({
   dealAt = null,
 }: CardScreenProps) {
   const [faceUp, setFaceUp] = useState(false);
+  // Playtest #4: each reveal starts a fresh timer; hiding (by tap or timer) clears it.
+  useEffect(() => {
+    if (!faceUp) return;
+    const timer = setTimeout(() => setFaceUp(false), CARD_AUTO_HIDE_MS);
+    return () => clearTimeout(timer);
+  }, [faceUp]);
   const reducedMotion = usePrefersReducedMotion();
   // A3: the dealer-style arrival plays only for a phone that watched the deal countdown finish.
   const arrives = arrivedLive && dealAt !== null;
@@ -112,7 +127,7 @@ export function CardScreen({
           <RoleCard role={role} faceUp={faceUp} onToggle={() => setFaceUp((v) => !v)} nameTag="h1" />
         </div>
         {faceUp ? null : <h1 className="title title--md center">Your card has arrived</h1>}
-        <p className="cardscreen__hint">{faceUp ? 'Tap the card again to hide it' : 'Tap the card to flip it'}</p>
+        <p className="cardscreen__hint">{faceUp ? `Hides by itself in ${CARD_AUTO_HIDE_MS / 1000} seconds. Tap to hide it now.` : 'Tap the card to flip it'}</p>
         {thiefOutcome ? (
           <p className="thief__outcome" role="status">
             {thiefOutcome}

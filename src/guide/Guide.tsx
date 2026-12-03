@@ -257,7 +257,7 @@ export function Guide({ onClose }: GuideProps) {
               <li>The host creates a session and shares the code or QR.</li>
               <li>Everyone joins with a name and taps Ready.</li>
               <li>The host picks the cards and deals. Your card arrives face down.</li>
-              <li>Tap your card to flip it. Tap again to hide it.</li>
+              <li>Tap your card to flip it. It flips back by itself after 3 seconds, or tap again to hide it sooner.</li>
               <li>If the Sheriff is on, the table elects one out loud and the host gives them the title.</li>
               <li>The host narrates the night out loud, then marks the werewolves&apos; victim and taps Confirm.</li>
               <li>At dawn the host taps Reveal. Every phone counts down and shows who died, and each victim&apos;s phone shakes.</li>

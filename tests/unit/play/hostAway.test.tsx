@@ -107,20 +107,24 @@ describe('Host disconnected overlay on /play', () => {
     const state = dealt();
     show(state, true);
     const { rerender } = render(<PlayScreen />);
-    fireEvent.click(screen.getByRole('button', { name: 'Your card, face down. Tap to reveal.' }));
-    expect(screen.getByText('Tap the card again to hide it')).toBeTruthy();
+    const card = screen.getByRole('button', { name: 'Your card, face down. Tap to reveal.' });
 
     show(state, false);
     rerender(<PlayScreen />);
-    wait(HOST_AWAY_DELAY_MS);
+    // Turn the card over 1 s before the notice, well inside its 3 s auto-hide (playtest #4).
+    wait(HOST_AWAY_DELAY_MS - 1000);
+    fireEvent.click(card);
+    expect(card.getAttribute('aria-pressed')).toBe('true');
+    wait(1000);
     expect(notice()).not.toBeNull();
-    expect(screen.getByText('Tap the card again to hide it')).toBeTruthy(); // still face up underneath
+    expect(card.getAttribute('aria-pressed')).toBe('true'); // still face up underneath
 
     show(state, true);
     rerender(<PlayScreen />);
     expect(notice()).toBeNull();
     expect(document.querySelector('.host-away-under')!.hasAttribute('inert')).toBe(false);
-    expect(screen.getByText('Tap the card again to hide it')).toBeTruthy(); // never remounted
+    expect(card.isConnected).toBe(true); // the same element: never remounted
+    expect(card.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('shows in the lobby too, over the player list', () => {

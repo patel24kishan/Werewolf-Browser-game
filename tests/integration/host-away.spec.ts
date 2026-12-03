@@ -88,12 +88,9 @@ async function phoneWithIdentity(context: BrowserContext, guestId: string): Prom
 test('dealt game: host tab closes, every player sees "Host disconnected" over their card; host returns and it goes away', async ({ context }) => {
   const { host, code, phones } = await dealtGame(context);
 
-  // Two players have their card face up when the host leaves.
+  // One player has their card face up when the host leaves.
   await faceDown(phones[0]).click();
   await expect(faceUp(phones[0])).toHaveAttribute('aria-pressed', 'true');
-  const shownRole = await faceUp(phones[0]).getAttribute('aria-label');
-  await faceDown(phones[3]).click();
-  await expect(faceUp(phones[3])).toBeVisible();
   for (const p of phones) await expect(overlay(p)).toHaveCount(0);
 
   const hostId = await guestIdOf(host);
@@ -109,15 +106,13 @@ test('dealt game: host tab closes, every player sees "Host disconnected" over th
   expect(shownAfter).toBeLessThan(7000);
   for (const p of phones) await expectOverlay(p, 3000);
 
-  // The card is still there underneath, unchanged, and the screen is inert.
+  // The card is still there underneath and the screen is inert. Playtest #4: the
+  // face-up card hid itself after 3 s, overlay or not, so every card is face down.
   for (const p of phones) {
     await expect(cardUnder(p)).toHaveCount(1);
     await expect(p.locator('.host-away-under')).toHaveAttribute('inert', '');
+    await expect(cardUnder(p)).toHaveAttribute('aria-pressed', 'false');
   }
-  await expect(cardUnder(phones[0])).toHaveAttribute('aria-pressed', 'true');
-  await expect(cardUnder(phones[0])).toHaveAttribute('aria-label', shownRole!);
-  await expect(cardUnder(phones[3])).toHaveAttribute('aria-pressed', 'true');
-  await expect(cardUnder(phones[1])).toHaveAttribute('aria-pressed', 'false');
 
   await phones[0].waitForTimeout(400);
   await saveEvidence(phones[0], `${EVIDENCE}/player-host-away.png`);
@@ -132,18 +127,16 @@ test('dealt game: host tab closes, every player sees "Host disconnected" over th
   await expect(overlay(back)).toHaveCount(0);
 
   for (const p of phones) await expect(overlay(p)).toHaveCount(0, { timeout: 5000 });
-  // Same card state as before the host left, and the screen is usable again.
-  await expect(faceUp(phones[0])).toHaveAttribute('aria-label', shownRole!);
-  await expect(faceUp(phones[3])).toHaveAttribute('aria-pressed', 'true');
-  for (const i of [1, 2, 4]) await expect(faceDown(phones[i])).toHaveAttribute('aria-pressed', 'false');
+  // Every card is face down, and the screen is usable again.
+  for (const p of phones) await expect(faceDown(p)).toHaveAttribute('aria-pressed', 'false');
   await expect(phones[0].locator('.host-away-under')).not.toHaveAttribute('inert', /.*/);
 
   await phones[0].waitForTimeout(400);
   await saveEvidence(phones[0], `${EVIDENCE}/player-host-back.png`);
 
   // Tapping works again once the host is back.
-  await faceUp(phones[3]).click();
-  await expect(faceDown(phones[3])).toHaveAttribute('aria-pressed', 'false');
+  await faceDown(phones[3]).click();
+  await expect(faceUp(phones[3])).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('a quick host reload never shows the overlay to players', async ({ context }) => {
@@ -197,7 +190,8 @@ test('a quick host reload never shows the overlay to players', async ({ context 
     await expect(overlay(p)).toHaveCount(0);
     expect(await p.evaluate(() => (window as unknown as { __hostAwaySeen: boolean }).__hostAwaySeen)).toBe(false);
   }
-  await expect(faceUp(phones[0])).toHaveAttribute('aria-pressed', 'true');
+  // The card turned over before the reload hid itself after 3 s (playtest #4), untouched by the reload.
+  await expect(faceDown(phones[0])).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('lobby: players waiting in the lobby see the overlay when the host tab closes', async ({ context }) => {
