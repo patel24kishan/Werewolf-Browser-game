@@ -74,6 +74,23 @@ describe('AttackOverlay', () => {
     expect(screen.getByRole('heading', { name: 'The wolves got you' })).toBeTruthy();
   });
 
+  it('keeps a night victim card face down: the card back torn by claws, no role anywhere', () => {
+    const { container } = render(<AttackOverlay {...props} role="werewolf" killedAt={1000} />);
+    const card = screen.getByRole('img', { name: 'Your card, face down, torn by claws' });
+    expect(card.getAttribute('src')).toBe('/cards/card-back.png');
+    expect(screen.getByTestId('claws')).toBeTruthy();
+    expect(container.textContent).not.toMatch(/werewolf/i);
+    expect(container.innerHTML).not.toMatch(/werewolf\.svg|Your card: /);
+    expect(screen.getByText('Your card stays hidden. Stay silent for the rest of the game.')).toBeTruthy();
+  });
+
+  it('keeps the card face down under reduced motion and after the game ends', () => {
+    mockMotion(true);
+    render(<AttackOverlay {...props} role="seer" notice="The game is over." />);
+    expect(screen.getByRole('img', { name: 'Your card, face down, torn by claws' }).getAttribute('src')).toBe('/cards/card-back.png');
+    expect(screen.queryByText(/seer/i)).toBeNull();
+  });
+
   it('plays again for a different killedAt', () => {
     const vibrate = vi.fn(() => true);
     Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true });

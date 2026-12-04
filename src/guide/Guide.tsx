@@ -194,7 +194,7 @@ export function Guide({ onClose }: GuideProps) {
             <div className="guide__card">
               <h3>During the day</h3>
               <ul>
-                <li>Anyone who died shows their card and stays silent for the rest of the game.</li>
+                <li>Anyone who died stays silent for the rest of the game. A werewolf victim&apos;s card stays hidden; a player voted out shows theirs.</li>
                 <li>Anyone may claim to be any role, truthfully or not.</li>
                 <li>The Sheriff&apos;s vote counts as two. When the Sheriff dies, they name the next one.</li>
               </ul>
@@ -260,7 +260,7 @@ export function Guide({ onClose }: GuideProps) {
               <li>Tap your card to flip it. It flips back by itself after 3 seconds, or tap again to hide it sooner.</li>
               <li>If the Sheriff is on, the table elects one out loud and the host gives them the title.</li>
               <li>The host narrates the night out loud, then marks the werewolves&apos; victim and taps Confirm.</li>
-              <li>At dawn the host taps Reveal. Every phone counts down, then each victim&apos;s phone shakes and shows their card marked dead.</li>
+              <li>At dawn the host taps Reveal. Every phone counts down, then each victim&apos;s phone shakes and shows their card face down, torn by claws.</li>
               <li>In the day the table votes out loud. The host taps Voted out on that player and confirms: their phone goes black, then shows their card.</li>
               <li>When a side wins, Game over appears on every phone and the host can hand over to a new game.</li>
             </ol>

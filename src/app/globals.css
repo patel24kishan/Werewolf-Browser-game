@@ -28,6 +28,10 @@
   --danger-soft: #f3b19f;
   --dead-bg: #1c0807;
   --claw: #b3170f;
+  /* Kill marks on the card back: the open cut, its bright torn edge, its darker centre. */
+  --gash: #160201;
+  --gash-edge: #c42414;
+  --gash-depth: #7a0d07;
   --flash: #e0533f;
   /* Not in MASTER.md: bugfix A1, "every player's screen goes black" for the reveal countdown. Gold on it is 14.6:1. */
   --reveal-bg: #000000;
@@ -1724,17 +1728,31 @@ a:hover {
   border-radius: 24px;
   filter: grayscale(0.6) brightness(0.75);
 }
+.dead-card[data-face='down'] img {
+  filter: grayscale(0.35) brightness(0.7);
+}
 .dead-card__claws {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-.dead-card__claws g {
-  stroke: var(--claw);
+.dead-card__gash {
+  fill: var(--gash);
+  stroke: var(--gash-edge);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
 }
-.dead-card__claws path {
-  stroke-dasharray: 420;
+.dead-card__gash-depth {
+  fill: none;
+  stroke: var(--gash-depth);
+  stroke-width: 7;
+  stroke-linecap: round;
+  opacity: 0.55;
+}
+/* The mask strokes draw along each gash, so the cut tears open from top to bottom. */
+.dead-card__rip path {
+  stroke-dasharray: 260;
   stroke-dashoffset: 0;
 }
 .dead__text {
@@ -1768,17 +1786,14 @@ a:hover {
 .dead[data-playing='true'] .dead-card {
   animation: ww-shake 0.6s ease-in-out 2;
 }
-.dead[data-playing='true'] .dead-card__claws path {
-  animation: ww-rake 0.9s ease-out both;
+.dead[data-playing='true'] .dead-card__rip path {
+  animation: ww-rip 0.8s ease-out both;
 }
-.dead[data-playing='true'] .dead-card__claws path:nth-child(2) {
-  animation-delay: 0.08s;
+.dead[data-playing='true'] .dead-card__rip path:nth-child(2) {
+  animation-delay: 0.1s;
 }
-.dead[data-playing='true'] .dead-card__claws path:nth-child(3) {
-  animation-delay: 0.16s;
-}
-.dead[data-playing='true'] .dead-card__claws path:nth-child(4) {
-  animation-delay: 0.24s;
+.dead[data-playing='true'] .dead-card__rip path:nth-child(3) {
+  animation-delay: 0.2s;
 }
 /* #7: a voted-out phone goes black with one line, then the black fades away to show the card. */
 .vote-blackout {
@@ -1820,16 +1835,15 @@ a:hover {
   60% { transform: translateX(-5px) rotate(-1deg); }
   80% { transform: translateX(4px) rotate(1deg); }
 }
-@keyframes ww-rake {
-  0% { stroke-dashoffset: 420; opacity: 0; }
-  15% { opacity: 1; }
-  60%, 100% { stroke-dashoffset: 0; opacity: 1; }
+@keyframes ww-rip {
+  0% { stroke-dashoffset: 260; }
+  70%, 100% { stroke-dashoffset: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .attack-flash,
   .vote-blackout,
   .dead[data-playing] .dead-card,
-  .dead[data-playing] .dead-card__claws path {
+  .dead[data-playing] .dead-card__rip path {
     animation: none !important;
   }
 }

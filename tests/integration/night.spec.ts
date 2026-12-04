@@ -105,6 +105,12 @@ test('night: toggle, confirm, undo, confirm, reveal; only the victim sees the at
   await expect.poll(() => vibrations(farah)).toBe(1);
   expect(await farah.evaluate(() => (window as unknown as { __vibrations: number[][] }).__vibrations[0])).toEqual([200, 100, 300]);
   await farah.waitForTimeout(1600);
+  // The card stays face down, torn by claws: nothing on Farah's screen names her role.
+  const deadCard = farah.getByRole('img', { name: 'Your card, face down, torn by claws' });
+  await expect(deadCard).toHaveAttribute('src', '/cards/card-back.png');
+  await expect(farah.getByTestId('claws')).toBeVisible();
+  const victimText = await farah.locator('body').innerText();
+  for (const r of ROLE_NAMES) expect(victimText).not.toContain(r);
   await saveEvidence(farah, `${EVIDENCE}/victim-attack-end.png`);
 
   for (const p of bystanders) {
