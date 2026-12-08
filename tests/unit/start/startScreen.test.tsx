@@ -176,3 +176,24 @@ describe('StartScreen buttons with the counter', () => {
     expect(push).toHaveBeenCalledWith('/join');
   });
 });
+
+describe('StartScreen follow link and footer', () => {
+  it('links only "@Kishan-Kahodariya" to LinkedIn in a new tab, after a plain "Follow", in place of the old tagline', () => {
+    render(<StartScreen />);
+    const link = screen.getByRole('link', { name: '@Kishan-Kahodariya on LinkedIn (opens in a new tab)' });
+    expect(link.getAttribute('href')).toBe('https://www.linkedin.com/in/kishankahodariya/');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link.textContent).not.toContain('Follow'); // "Follow" is plain text, not part of the link
+    const line = link.parentElement!;
+    expect(line.textContent).toMatch(/^Follow @Kishan-Kahodariya/);
+    expect(line.closest('.start__head')).not.toBeNull(); // right under the title
+    expect(screen.queryByText(/Deal them to everyone/)).toBeNull();
+  });
+
+  it('shows the new footer line instead of the old one', () => {
+    render(<StartScreen />);
+    expect(screen.getByText('No cards tonight? No Problem. Tap & Play')).toBeTruthy();
+    expect(screen.queryByText('Everyone plays in the same room. The host narrates.')).toBeNull();
+  });
+});

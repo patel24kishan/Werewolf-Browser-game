@@ -10,6 +10,9 @@ import { useRejoinableRoom } from '@/ui/useRejoinableRoom';
 import { backendErrorMessage } from '@/ui/useRoom';
 import { VisitsPill } from './VisitsPill';
 
+/** The developer's LinkedIn profile, linked from the Start screen. */
+const FOLLOW_URL = 'https://www.linkedin.com/in/kishankahodariya/';
+
 /** `/`: create a session or join one. */
 export function StartScreen() {
   const router = useRouter();
@@ -43,7 +46,13 @@ export function StartScreen() {
       <Image className="start__art" src="/cards/card-back.png" width={230} height={230} alt="Card back: a wolf paw print on the full moon" priority />
       <div className="start__head">
         <h1 className="title title--lg">WEREWOLF</h1>
-        <p className="lede">No cards tonight? Deal them to everyone&apos;s phone and play at the table.</p>
+        <p className="start__follow">
+          <span className="start__follow-verb">Follow</span>{' '}
+          <a className="start__follow-link" href={FOLLOW_URL} target="_blank" rel="noopener noreferrer">
+            @Kishan-Kahodariya{' '}
+            <span className="sr-only">on LinkedIn (opens in a new tab)</span>
+          </a>
+        </p>
       </div>
       <div className="shell__spacer" />
       <div className="start__actions">
@@ -65,7 +74,7 @@ export function StartScreen() {
         </Button>
       </div>
       <p className="caption start__footer-note" style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}>
-        Everyone plays in the same room. The host narrates.
+        No cards tonight? No Problem. Tap &amp; Play
       </p>
     </PageShell>
   );

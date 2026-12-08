@@ -26,6 +26,18 @@ test('host creates a session and two players join and ready up', async ({ contex
   await host.goto('/');
   await expect(host.getByRole('heading', { name: 'WEREWOLF' })).toBeVisible();
   await expect(host.getByRole('button', { name: 'Back' })).toHaveCount(0);
+  // "Follow @Kishan-Kahodariya" under the title: only the handle is a link (LinkedIn, new tab), never underlined.
+  const follow = host.getByRole('link', { name: /^@Kishan-Kahodariya/ });
+  await expect(follow).toBeVisible();
+  await expect(follow).toHaveAttribute('href', 'https://www.linkedin.com/in/kishankahodariya/');
+  await expect(follow).toHaveAttribute('target', '_blank');
+  await expect(follow).not.toContainText('Follow');
+  await expect(host.getByText('Follow', { exact: true })).toBeVisible();
+  await expect(follow).toHaveCSS('text-decoration-line', 'none');
+  await follow.hover();
+  await expect(follow).toHaveCSS('text-decoration-line', 'none');
+  await host.mouse.move(0, 0);
+  await expect(host.getByText('No cards tonight? No Problem. Tap & Play')).toBeVisible();
   await saveEvidence(host, `${EVIDENCE}/start.png`);
 
   await host.getByRole('button', { name: 'Create session' }).click();

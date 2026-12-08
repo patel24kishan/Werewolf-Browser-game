@@ -334,6 +334,21 @@ a:hover {
 .start__head .lede {
   max-width: 280px;
 }
+/* "Follow @Kishan-Kahodariya": the verb in quiet italics, only the gold handle is a link.
+   No underline, even on hover; the link is 44px tall to tap. */
+.start__follow {
+  font-size: 16px;
+  line-height: 24px;
+}
+.start__follow-link {
+  display: inline-block;
+  padding: 10px 4px;
+  text-decoration: none;
+}
+.start__follow-verb {
+  font-style: italic;
+  color: var(--text-2);
+}
 .start__actions {
   width: 100%;
   display: flex;
@@ -342,6 +357,7 @@ a:hover {
 }
 .start__footer-note {
   text-align: center;
+  font-style: italic;
 }
 
 /* Visit counter in the Start top bar's left slot (mockup: start-visits-counter.png). */
